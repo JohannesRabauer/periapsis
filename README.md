@@ -74,4 +74,4 @@ Du bist ein kleiner Planet ohne Antrieb. Hältst du den Knopf, wacht der Stern a
 
 **Steuerung:** Allein irgendwo auf den Bildschirm tippen und halten, Maustaste oder Leertaste. Zu zweit hält jeder seine Bildschirmhälfte oder die Taste A (Rot) und L (Blau). Pause mit P oder Esc.
 
-**Starten und testen:** `npm start` öffnet das Spiel unter http://localhost:4174, `npm test` prüft Regeln, Texte und Spielbalance.
+**Starten und testen:** `npm start` startet das Spiel unter http://localhost:4174, `npm test` prüft Regeln, Texte und Spielbalance.

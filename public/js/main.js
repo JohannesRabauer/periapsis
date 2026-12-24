@@ -261,7 +261,11 @@ async function copyResult() {
   $('copy').textContent = t(ok ? 'copied' : 'copyFailed');
 }
 
-const click = (id, action) => $(id).addEventListener('click', () => { audio.start(); action(); });
+const click = (id, action) => $(id).addEventListener('click', (e) => {
+  audio.start();
+  if (e.detail > 0) $(id).blur(); // after a mouse click or tap, Space belongs to the star again
+  action();
+});
 click('solo', startSolo);
 click('duel', startDuel);
 click('pause', pause);
