@@ -16,6 +16,7 @@ export const DUEL = {
   wakeAt: 0.3, // an exhausted star sleeps until it is this rested
   shock: 1.3, // forced sleep after eating a thorn
   goal: 10,
+  waves: [28, 58, 84], // comet showers: four at once
   timeLimit: 100, // afterwards the next lead wins
   points: { plain: 1, gold: 3, thorn: -1 },
 };
@@ -37,6 +38,7 @@ export function createDuel(seed = 1) {
     side: 0,
     spawned: 0,
     nextId: 1,
+    wave: 0, // showers so far
     sudden: false,
     winner: null, // 0 | 1
     events: [],
@@ -115,6 +117,12 @@ export function stepDuel(s, holds, dt = 1 / 120) {
   if (s.timer <= 0 && s.comets.length < most) {
     spawn(s);
     s.timer = 1.6;
+  }
+
+  if (s.time >= DUEL.waves[s.wave]) {
+    s.wave++;
+    for (let i = 0; i < 4; i++) spawn(s);
+    s.events.push({ type: 'shower' });
   }
 
   const [a, b] = s.stars;

@@ -1,5 +1,6 @@
 // Connects rules, drawing, sound, controls and menus.
-import { DT, RULES, createSolo, stepSolo, pointsPerSecond, moonValue, momentum } from './solo.js';
+import { DT, RULES, createSolo, stepSolo, pointsPerSecond, unpaid, momentum } from './solo.js';
+import { GOALS, PLANET_ORDER, activeGoals, isUnlocked, parseGoals, progress, starsFor, unlockAt } from './goals.js';
 import { DUEL, createDuel, stepDuel } from './duel.js';
 import { createRenderer } from './render.js';
 import { createAudio } from './audio.js';
@@ -22,13 +23,21 @@ let lang = pickLanguage(store.get('lang'), navigator.language);
 const t = (key, values) => translate(lang, key, values);
 let muted = store.get('muted') === '1';
 audio.setMuted(muted);
-let best = Number(store.get('best')) || 0;
+// Scores from before there were planets belong to the first one.
+const bests = Object.fromEntries(PLANET_ORDER.map((p) => [p, Number(store.get(`best.${p}`)) || (p === 'wanderer' && Number(store.get('best'))) || 0]));
+const done = parseGoals(store.get('goals'));
+let planet = store.get('planet');
+if (!PLANET_ORDER.includes(planet) || !isUnlocked(planet, done)) planet = 'wanderer';
+let runGoals = [], freshGoals = [];
+let logOpen = false;
 
 // mode: menu | solo | duel. phase: ready (frozen until pressed) | play | over | paused
 let mode = 'menu', phase = 'ready', resumed = false;
 let game = null, demo = null;
+let stop = 0; // short freeze that gives big moments weight
 let rest = 0, last = 0, overAt = 0, cardShown = false, newBest = false;
 let ready = [false, false];
+let beaten = 0; // the best score this run had to beat
 let shareText = '';
 
 // ---- input: every pointer and key belongs to a player ----
@@ -46,7 +55,10 @@ canvas.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   coarse = e.pointerType === 'touch';
   if (mode === 'menu') return;
-  if (phase === 'over') { if (canRestart() && mode === 'solo') restart(); return; }
+  if (phase === 'over') {
+    if (!canRestart() || mode !== 'solo') return;
+    restart(); // the same press already flies the next run
+  }
   if (phase === 'paused') return;
   let player = 0;
   if (mode === 'duel') player = draw.isUpright() ? (e.clientY < innerHeight / 2 ? 1 : 0) : (e.clientX < innerWidth / 2 ? 0 : 1);
@@ -56,17 +68,23 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) addEventListener(type, (e) => pointers.delete(e.pointerId), true);
 for (const type of ['contextmenu', 'gesturestart', 'dblclick']) document.addEventListener(type, (e) => e.preventDefault());
-document.addEventListener('touchmove', (e) => { if (!e.target.closest?.('#card')) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', (e) => { if (!e.target.closest?.('#card, #log')) e.preventDefault(); }, { passive: false });
 
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (logOpen) { if (e.code === 'Escape') closeLog(); return; }
   if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) {
     if (phase === 'paused') resume(); else if (mode !== 'menu' && phase !== 'over') pause(); else if (mode !== 'menu') toMenu();
     return;
   }
   if (e.target.closest?.('button')) return; // a focused button keeps Space and Enter
   const player = KEYS[mode]?.[e.code];
-  if (phase === 'over' && !e.repeat && ['Space', 'Enter'].includes(e.code)) { e.preventDefault(); if (canRestart()) restart(); return; }
+  if (phase === 'over' && !e.repeat && ['Space', 'Enter'].includes(e.code)) {
+    e.preventDefault();
+    if (!canRestart()) return;
+    restart();
+    if (mode !== 'solo') return;
+  }
   if (player === undefined) return;
   e.preventDefault();
   if (e.repeat || phase === 'paused' || phase === 'over') return;
@@ -86,11 +104,18 @@ function pressed(player) {
     phase = 'play';
     rest = 0;
     resumed = false;
+    $('goals').hidden = true;
   }
 }
 
 // ---- flow ----
-function startSolo() { game = createSolo((Math.random() * 2 ** 32) >>> 0); begin('solo'); teach.begin(); }
+function startSolo() {
+  game = createSolo((Math.random() * 2 ** 32) >>> 0, planet);
+  runGoals = activeGoals(done);
+  freshGoals = [];
+  begin('solo');
+  teach.begin();
+}
 function startDuel() { game = createDuel((Math.random() * 2 ** 32) >>> 0); begin('duel'); }
 
 function begin(next) {
@@ -99,13 +124,14 @@ function begin(next) {
   ready = [false, false];
   resumed = false;
   cardShown = false;
+  stop = 0;
   letGo();
   draw.reset();
   document.activeElement?.blur?.();
   refresh();
 }
 
-const canRestart = () => performance.now() - overAt > (cardShown ? 350 : 800);
+const canRestart = () => performance.now() - overAt > (cardShown ? 200 : 500);
 const restart = () => (mode === 'duel' ? startDuel() : startSolo());
 
 function toMenu() { mode = 'menu'; phase = 'ready'; game = null; cardShown = false; letGo(); audio.quiet(); draw.reset(); refresh(); $('solo').focus({ preventScroll: true }); }
@@ -130,7 +156,8 @@ function finish() {
   newBest = false;
   if (mode === 'solo') {
     const points = Math.floor(game.score);
-    if (points > best) { best = points; newBest = true; store.set('best', String(best)); }
+    beaten = bests[planet];
+    if (points > beaten) { bests[planet] = points; newBest = true; store.set(`best.${planet}`, String(points)); }
   }
   refresh();
 }
@@ -161,8 +188,8 @@ const teach = {
       else return game.time - this.since < 1.4 ? 'hintRelease' : 'hintComet';
     }
     if (this.text && game.time < this.until) return this.text;
-    if (game.moons.some((m) => moonValue(m) > 60)) this.show('hintValue', 5);
-    return momentum(game) < 0.45 && game.time > 15 ? 'hintSink' : null;
+    if (draw.hasDrop()) this.show('hintValue', 4);
+    return momentum(game) < 0.5 ? 'hintSink' : null;
   },
 };
 
@@ -171,14 +198,46 @@ function soloEvents() {
   const { colors } = draw;
   for (const e of game.events) {
     if (e.type === 'wake' || e.type === 'doze') audio.hum(e.type === 'wake');
-    if (e.type === 'collect') { audio.collect(e.bodies); draw.burst(e.x, e.y, 14, colors.YELLOW); teach.show('hintMoon', 5); }
-    if (e.type === 'payout') { audio.payout(e.value); draw.gulp(0); draw.burst(e.x, e.y, 16, colors.RED); draw.note(`+${e.value}`, e.x, e.y); teach.show('hintPayout', 5); }
+    if (e.type === 'collect') { audio.collect(e.bodies); draw.burst(e.x, e.y, 14, colors.YELLOW); teach.show('hintMoon', 4); if (e.kind !== 'plain') halt(0.05, 0.3); }
+    if (e.type === 'payout') { audio.payout(e.value, e.chain); halt(0.05 + e.chain * 0.02, Math.min(1, 0.3 + e.value / 500)); draw.gulp(0); draw.burst(e.x, e.y, 16, colors.RED); draw.note(e.chain > 1 ? t('chain', { n: e.value, chain: e.chain }) : `+${e.value}`, e.x, e.y, { size: 26 + e.chain * 5 }); teach.show('hintPayout', 5); }
     if (e.type === 'lost') { audio.lost(); draw.note(t('lost'), e.x, e.y, { size: 20 }); teach.show('hintLost', 4); }
     if (e.type === 'merge') { audio.merge(); draw.burst(e.x, e.y, 8, colors.INK); }
-    if (e.type === 'swing') { audio.swing(); draw.burst(e.x, e.y, 6, colors.CREAM); }
-    if (e.type === 'over') { audio.over(false); draw.burst(e.x, e.y, 26, colors.INK); if (e.reason === 'star') draw.gulp(0); }
+    if (e.type === 'touch') { audio.swing(); draw.burst(e.x, e.y, 6, colors.CREAM); if (e.value) draw.note(`+${e.value}`, e.x, e.y, { size: 20 }); }
+    if (e.type === 'pass') { audio.pass(); draw.note(t('pass', { n: e.value }), e.x, e.y); draw.burst(e.x, e.y, 10, colors.CREAM); teach.show('hintGraze', 4); }
+    if (e.type === 'visit') { audio.visit(); draw.announce(t(`visit_${e.kind}`)); if (e.kind === 'ice') teach.show('hintIce', 6); }
+    if (e.type === 'ice') { audio.ice(); halt(0.08, 0.6); draw.gulp(0); draw.burst(e.x, e.y, 20, colors.CREAM); draw.note(t('shrink', { n: e.value }), e.x, e.y); }
+    if (e.type === 'chill') { audio.chill(); halt(0.06, 0.5); draw.burst(e.x, e.y, 16, colors.CREAM); draw.note(t('chill'), e.x, e.y); }
+    if (e.type === 'over') { draw.announce('', 0); audio.over(false); halt(0, 1); draw.burst(e.x, e.y, 26, colors.INK); if (e.reason === 'star') draw.gulp(0); }
   }
   game.events.length = 0;
+  for (const i of runGoals) {
+    if (done.has(i) || progress(i, game) < GOALS[i].need) continue;
+    done.add(i);
+    freshGoals.push(i);
+    store.set('goals', JSON.stringify([...done]));
+    audio.goal();
+    const won = PLANET_ORDER.find((p) => unlockAt(p) === done.size);
+    draw.announce(won ? t('unlocked', { planet: t(won) }) : t('goalDone', { goal: goalText(i) }), 2.6);
+  }
+}
+
+/** A short freeze and a shake. Both stay out of the way when motion is reduced. */
+function halt(seconds, force) {
+  if (calm.matches) return;
+  stop = Math.max(stop, seconds);
+  draw.shake(force);
+}
+
+const goalText = (i) => t(`goal${i}`, { n: number(GOALS[i].need) });
+
+function goalItem(i, run) {
+  const li = document.createElement('li'), text = document.createElement('span'), count = document.createElement('b');
+  const got = done.has(i);
+  li.className = got ? 'goal done' : 'goal';
+  text.textContent = goalText(i);
+  if (run && !got && GOALS[i].need > 1) count.textContent = `${number(progress(i, run))}/${number(GOALS[i].need)}`;
+  li.append(text, count);
+  return li;
 }
 
 function duelEvents() {
@@ -191,7 +250,9 @@ function duelEvents() {
       draw.burst(e.x, e.y, 14, e.kind === 'thorn' ? colors.INK : colors.YELLOW);
       draw.note(e.value > 0 ? `+${e.value}` : `−${-e.value}`, e.x, e.y, { size: 34, turn: draw.isUpright() && e.player ? Math.PI : 0 });
     }
-    if (e.type === 'win') audio.over(true);
+    if (e.type === 'eat' && e.kind !== 'plain') halt(0.07, 0.6);
+    if (e.type === 'shower') { audio.visit(); draw.announce(t('visit_shower')); }
+    if (e.type === 'win') { audio.over(true); halt(0, 0.8); }
   }
   game.events.length = 0;
 }
@@ -210,9 +271,15 @@ function refresh() {
   $('menu').hidden = mode !== 'menu';
   $('hud').hidden = mode !== 'solo';
   $('pause').hidden = mode === 'menu' || phase === 'over' || phase === 'paused';
-  $('best').textContent = best ? t('best', { n: number(best) }) : '';
+  $('best').textContent = `${t(planet)}${bests[planet] ? ` · ${t('best', { n: number(bests[planet]) })}` : ''}`;
+  $('open-log').textContent = `${t('logbook')} ${done.size}/${GOALS.length}`;
+  $('goals').hidden = !(mode === 'solo' && phase === 'ready' && !resumed) || !runGoals.length;
+  $('goals').replaceChildren(...runGoals.map((i) => goalItem(i)));
+  $('log').hidden = !logOpen;
+  if (logOpen) fillLog();
   const open = phase === 'paused' || (phase === 'over' && cardShown);
   $('card').hidden = !open;
+  $('tools').hidden = logOpen || (phase === 'over' && cardShown);
   if (open) fillCard();
 }
 
@@ -220,12 +287,15 @@ const number = (n) => Math.floor(n).toLocaleString(lang === 'de' ? 'de-DE' : 'en
 
 function fillCard() {
   const over = phase === 'over', solo = mode === 'solo';
-  let title = t('paused'), why = '', points = '', record = '', stats = [];
+  let near = '', title = t('paused'), why = '', points = '', record = '', stats = [];
   if (over && solo) {
     title = t(game.over === 'star' ? 'overStar' : 'overEdge');
-    why = t(game.over === 'star' ? 'overStarWhy' : 'overEdgeWhy');
+    why = t(game.over === 'edge' ? 'overEdgeWhy' : momentum(game) < 0.5 ? 'overSinkWhy' : 'overStarWhy');
     points = number(game.score);
-    record = newBest ? t('newBest') : t('best', { n: number(best) });
+    const gap = beaten - Math.floor(game.score) + 1;
+    record = newBest ? t('newBest') : gap < beaten * 0.3 ? t('toBest', { n: number(gap) }) : t('best', { n: number(beaten) });
+    const value = unpaid(game);
+    if (value >= 10) near = t(game.moons.length === 1 ? 'unpaidOne' : 'unpaidMany', { n: number(value), count: game.moons.length });
     stats = [['statTime', t('seconds', { n: Math.floor(game.time) })], ['statBodies', game.best], ['statPaid', number(game.paid)]];
     shareText = t('shareSolo', { score: points, time: Math.floor(game.time), bodies: game.best, url: location.origin + location.pathname });
   } else if (over) {
@@ -237,6 +307,12 @@ function fillCard() {
   $('card-title').textContent = title;
   $('card-why').textContent = why;
   $('card-score').textContent = points;
+  $('card').classList.toggle('wide', over && solo);
+  const won = over && solo && freshGoals.length && PLANET_ORDER.find((p) => unlockAt(p) > done.size - freshGoals.length && unlockAt(p) <= done.size);
+  $('try').hidden = !won;
+  if (won) { $('try').textContent = t('tryPlanet', { planet: t(won) }); $('try').dataset.planet = won; }
+  $('card-near').textContent = won ? t('unlocked', { planet: t(won) }) : near;
+  $('card-goals').replaceChildren(...(over && solo ? runGoals.map((i) => goalItem(i, game)) : []));
   $('card-best').textContent = record;
   $('card-best').className = over && newBest ? 'new' : '';
   $('card-stats').replaceChildren(...stats.flatMap(([key, value]) => {
@@ -248,6 +324,38 @@ function fillCard() {
   $('copy').hidden = !over;
   $('copy').textContent = t('copy');
 }
+
+function fillLog() {
+  $('log-planets').replaceChildren(...PLANET_ORDER.map((p) => {
+    const open = isUnlocked(p, done), stars = starsFor(bests[p]);
+    const button = document.createElement('button'), art = document.createElement('canvas');
+    const name = document.createElement('strong'), text = document.createElement('span'), rank = document.createElement('span');
+    button.className = 'planet';
+    button.dataset.planet = p;
+    button.disabled = !open;
+    button.setAttribute('aria-pressed', String(p === planet));
+    art.width = art.height = 102;
+    const brush = art.getContext('2d');
+    brush.scale(3, 3);
+    draw.planet(brush, 34, p);
+    name.textContent = t(p);
+    text.textContent = t(`${p}Text`);
+    rank.textContent = !open ? t('lockedAt', { n: unlockAt(p), have: done.size })
+      : `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)} ${bests[p] ? t('best', { n: number(bests[p]) }) : ''}`;
+    if (open) rank.setAttribute('aria-label', `${t('starsOf', { n: stars })} ${bests[p] ? t('best', { n: number(bests[p]) }) : ''}`);
+    button.append(art, name, text, rank);
+    button.addEventListener('click', () => { planet = p; store.set('planet', p); refresh(); $('log').querySelector(`[data-planet=${p}]`).focus({ preventScroll: true }); });
+    return button;
+  }));
+  if (done.size === GOALS.length) {
+    const li = document.createElement('li');
+    li.textContent = t('goalsDone');
+    $('log-goals').replaceChildren(li);
+  } else $('log-goals').replaceChildren(...activeGoals(done).map((i) => goalItem(i)));
+}
+
+function openLog() { logOpen = true; refresh(); $('log').scrollTop = 0; $('close-log').focus({ preventScroll: true }); }
+function closeLog() { logOpen = false; refresh(); $('open-log').focus({ preventScroll: true }); }
 
 async function copyResult() {
   let ok = false;
@@ -269,6 +377,9 @@ const click = (id, action) => $(id).addEventListener('click', (e) => {
 click('solo', startSolo);
 click('duel', startDuel);
 click('pause', pause);
+click('open-log', openLog);
+click('try', () => { planet = $('try').dataset.planet; store.set('planet', planet); startSolo(); });
+click('close-log', closeLog);
 click('again', () => (phase === 'paused' ? resume() : restart()));
 click('to-menu', toMenu);
 click('copy', copyResult);
@@ -316,7 +427,8 @@ function frame(now) {
     draw.solo(demo, fit($('slot').getBoundingClientRect()), dt, { rest, demo: true });
     return;
   }
-  if (phase === 'play') {
+  if (stop > 0) stop -= dt;
+  else if (phase === 'play') {
     const input = [holds(0), holds(1)];
     for (rest += dt; rest >= DT && phase === 'play'; rest -= DT) {
       if (mode === 'solo') { stepSolo(game, input[0]); if (game.over) finish(); }
@@ -324,7 +436,7 @@ function frame(now) {
     }
     if (mode === 'solo') soloEvents(); else duelEvents();
   }
-  if (phase === 'over' && !cardShown && now - overAt > 1100) { cardShown = true; overAt = now; refresh(); }
+  if (phase === 'over' && !cardShown && now - overAt > 750) { cardShown = true; overAt = now; refresh(); }
 
   const frozen = phase !== 'play';
   if (mode === 'solo') {
@@ -334,7 +446,7 @@ function frame(now) {
     });
     const points = number(game.score);
     if (points !== shownScore) { $('score').textContent = shownScore = points; }
-    const rate = t('perSecond', { n: pointsPerSecond(game) });
+    const rate = t('perSecond', { n: pointsPerSecond(game).toLocaleString(lang === 'de' ? 'de-DE' : 'en-GB', { maximumFractionDigits: 1 }) });
     if ($('rate').textContent !== rate) $('rate').textContent = rate;
   } else {
     draw.duel(game, phase === 'paused' ? 0 : dt, {

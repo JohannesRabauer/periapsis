@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { GOALS, PLANET_ORDER } from '../public/js/goals.js';
 import { TEXTS, pickLanguage, translate } from '../public/js/i18n.js';
 
 const read = (p) => readFileSync(new URL(`../public/${p}`, import.meta.url), 'utf8');
@@ -17,7 +18,11 @@ test('both languages have the same keys and placeholders, none empty', () => {
 test('every text used in the page exists, and every text is used', () => {
   const html = read('index.html'), js = read('js/main.js');
   for (const [, key] of html.matchAll(/data-(?:text|label)="(\w+)"/g)) assert.ok(key in TEXTS.en, key);
-  for (const key of Object.keys(TEXTS.en)) assert.match(html + js, new RegExp(`['"]${key}['"]`), `${key} is never used`);
+  const built = [...GOALS.map((_, i) => `goal${i}`), ...PLANET_ORDER.flatMap((p) => [p, `${p}Text`]), ...['twin', 'ice', 'shower', 'giant'].map((k) => `visit_${k}`)];
+  for (const key of built) assert.ok(key in TEXTS.en, key);
+  for (const key of Object.keys(TEXTS.en)) {
+    if (!built.includes(key)) assert.match(html + js, new RegExp(`['"]${key}['"]`), `${key} is never used`);
+  }
 });
 
 test('German uses real umlauts and informal address', () => {

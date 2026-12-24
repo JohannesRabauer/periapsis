@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULES, DT, createSolo, stepSolo, pointsPerSecond, moonValue, predict, previewSeconds, momentum, boostSpeed, moveBody } from '../public/js/solo.js';
+import { RULES, DT, PLANETS, unpaid, dropPath, spinOf, createSolo, stepSolo, pointsPerSecond, moonValue, predict, previewSeconds, momentum, boostSpeed, moveBody } from '../public/js/solo.js';
 
 const run = (s, seconds, hold = true) => { for (let t = 0; t < seconds && !s.over; t += DT) stepSolo(s, hold); return s; };
-const moon = (over = {}) => ({ id: 99, x: 0, y: -300, vx: 0, vy: 0, r: RULES.moonRadius, age: 10, saved: 0, grace: 0, merged: 1, ...over });
+const moon = (over = {}) => ({ id: 99, x: 0, y: -300, vx: 0, vy: 0, r: RULES.moonRadius, age: 10, saved: 0, grace: 0, merged: 1, size: 1, ...over });
 
 test('the same seed and presses give the same run', () => {
   const play = () => { const s = createSolo(42); for (let i = 0; i < 6000; i++) stepSolo(s, i % 170 < 120); s.events = []; delete s.rng; return JSON.stringify(s); };
@@ -73,5 +73,92 @@ test('the shown path is the path that is flown, and gets shorter', () => {
   const path = predict(s, true, 1);
   run(s, 1);
   assert.ok(Math.hypot(path.at(-1).x - s.body.x, path.at(-1).y - s.body.y) < 12);
-  assert.ok(previewSeconds(0) > 2 && previewSeconds(3000) < 0.8);
+  assert.ok(previewSeconds(0) > 2 && previewSeconds(6000) < 0.8);
+});
+
+test('a run without input or catch ends crisply: no endless drift', () => {
+  for (let seed = 1; seed <= 6; seed++) for (let hold = 0; hold < 40; hold += 1.3) {
+    const s = createSolo(seed);
+    let quiet = hold, caught = 0;
+    while (!s.over) {
+      stepSolo(s, s.time < hold);
+      if (s.collected > caught) { caught = s.collected; quiet = Math.max(quiet, s.time); }
+    }
+    assert.ok(s.time - quiet < 15, `seed ${seed}, held ${hold.toFixed(1)}: ${(s.time - quiet).toFixed(1)} s`);
+  }
+});
+
+test('simply holding catches the first comet within five seconds', () => {
+  const s = run(createSolo(9), 5);
+  assert.ok(s.collected >= 1);
+});
+
+test('moons dropped in quick succession multiply, a pause resets', () => {
+  const s = createSolo(1);
+  const value = Math.round(moonValue(moon({ age: 10 + DT })));
+  for (const [chain, wait] of [[1, 0], [2, RULES.chainTime + 0.1], [1, 0]]) {
+    s.events = [];
+    s.moons = [moon({ y: -20 })];
+    stepSolo(s, true);
+    const e = s.events.find((x) => x.type === 'payout');
+    assert.equal(e.chain, chain);
+    assert.ok(Math.abs(e.value - value * chain) <= 1);
+    s.time += wait;
+  }
+});
+
+test('the drop mark is honest: holding does drop that moon', () => {
+  const s = createSolo(1);
+  s.moons = [moon({ y: -190, vx: 45, vy: 0 })];
+  assert.ok(dropPath(s, s.moons[0]));
+  run(s, 2.4);
+  assert.equal(s.star.eaten, 1);
+  s.moons = [moon({ y: -300, vx: 160 })];
+  assert.equal(dropPath(s, s.moons[0]), null);
+});
+
+test('ice in the star shrinks it, ice on you costs momentum', () => {
+  const s = createSolo(1);
+  s.star.eaten = 8;
+  s.ice = [{ id: 1, x: 0, y: -20, vx: 0, vy: 0, r: 20, age: 0 }];
+  stepSolo(s, true);
+  assert.equal(s.star.cooled, RULES.iceCools);
+  assert.equal(s.stats.ice, 1);
+  const before = momentum(s);
+  s.ice = [{ id: 2, x: s.body.x, y: s.body.y, vx: 0, vy: 0, r: 20, age: 0 }];
+  stepSolo(s, true);
+  assert.ok(momentum(s) < before * 0.8);
+});
+
+test('swinging past the star pays once per approach', () => {
+  const s = createSolo(1);
+  s.comets = []; s.cometTimer = 1e9; s.passFrom = 200;
+  Object.assign(s.body, { x: -150, y: 85, vx: 300, vy: 0 });
+  run(s, 1, false);
+  assert.equal(s.stats.passes, 1);
+});
+
+test('visitors arrive in turn: twin, ice, shower, giant', () => {
+  const s = createSolo(1);
+  const seen = [];
+  for (let i = 0; i < 60 * 120; i++) {
+    Object.assign(s.body, { x: 0, y: 260, vx: 150, vy: 0 });
+    stepSolo(s, true);
+    for (const e of s.events) if (e.type === 'visit') seen.push(e.kind);
+    s.events.length = 0;
+  }
+  assert.deepEqual(seen, ['twin', 'ice', 'shower', 'giant']);
+});
+
+test('planets change the rules', () => {
+  assert.equal(createSolo(1, 'duo').moons.length, PLANETS.duo.moons);
+  assert.ok(createSolo(1, 'racer').body.vx > createSolo(1).body.vx);
+  const s = createSolo(1, 'contrary');
+  s.comets[0].x = s.body.x; s.comets[0].y = s.body.y;
+  stepSolo(s, true);
+  assert.ok(spinOf(s.moons[0]) * spinOf(s.body) < 0);
+  const g = createSolo(1, 'gourmet');
+  assert.equal(pointsPerSecond(g), 0.5);
+  g.moons = [moon()];
+  assert.equal(unpaid(g), Math.round(moonValue(moon()) * 2));
 });

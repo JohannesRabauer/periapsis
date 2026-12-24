@@ -1,5 +1,5 @@
 // Draws the sky like a printed almanac page: blue stock, navy ink, a red sun.
-import { RULES, predict, previewSeconds, momentum, moonValue } from './solo.js';
+import { RULES, predict, previewSeconds, momentum, moonValue, dropPath } from './solo.js';
 import { DUEL } from './duel.js';
 
 export const INK = '#17233f';
@@ -14,6 +14,7 @@ export function createRenderer(canvas) {
   let clock = 0;
   const lids = [0, 0]; // eased 0 = asleep, 1 = awake
   const gulp = [0, 0];
+  let shake = 0, banner = null, drops = [], dropsAt = 0;
   let trail = [], moonTrails = new Map(), flecks = [], notes = [];
 
   function resize() {
@@ -23,7 +24,7 @@ export function createRenderer(canvas) {
     paper = null;
   }
 
-  function reset() { trail = []; moonTrails = new Map(); flecks = []; notes = []; lids.fill(0); gulp.fill(0); }
+  function reset() { trail = []; moonTrails = new Map(); flecks = []; notes = []; lids.fill(0); gulp.fill(0); shake = 0; banner = null; drops = []; }
 
   // ---- paper ----
   function makePaper(key, paint) {
@@ -50,8 +51,11 @@ export function createRenderer(canvas) {
 
   function background(key, paint) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(makePaper(key, paint), 0, 0);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = STOCK;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const push = still ? 0 : shake * 9;
+    ctx.setTransform(dpr, 0, 0, dpr, Math.sin(clock * 71) * push * dpr, Math.cos(clock * 83) * push * dpr);
+    ctx.drawImage(makePaper(key, paint), 0, 0, w, h);
   }
 
   function tinyStar(p, x, y, r) {
@@ -98,7 +102,7 @@ export function createRenderer(canvas) {
   }
 
   // ---- characters ----
-  function drawStar(x, y, R, i, { awake, tired = false, look = 0, up = 0, energy = null, shock = 0 }, dt) {
+  function drawStar(x, y, R, i, { awake, tired = false, look = 0, up = 0, energy = null, shock = 0, ray = 1 }, dt) {
     lids[i] += ((awake ? 1 : 0) - lids[i]) * Math.min(1, dt * 16);
     gulp[i] = Math.max(0, gulp[i] - dt * 2.5);
     const open = lids[i];
@@ -132,7 +136,7 @@ export function createRenderer(canvas) {
     const turn = still ? 0 : clock * 0.12;
     for (let n = 0; n < rays; n++) {
       const a = (n / rays) * TAU + turn;
-      const len = size * (1.1 + open * (n % 2 ? 0.32 : 0.52));
+      const len = size * (1 + (0.1 + open * (n % 2 ? 0.32 : 0.52)) * ray);
       const half = (Math.PI / rays) * 0.85;
       ctx.beginPath();
       ctx.moveTo(Math.cos(a - half) * size * 0.95, Math.sin(a - half) * size * 0.95);
@@ -246,12 +250,31 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  function drawMoon(x, y, r, value, s) {
+  function drawIce(x, y, r) {
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(still ? 0.2 : clock * 0.5);
+    ctx.fillStyle = '#f4fbff'; ctx.strokeStyle = INK; ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(1.6, r * 0.13);
+    ctx.beginPath(); for (let i = 0; i < 6; i++) ctx.lineTo(Math.cos((i / 6) * TAU) * r * 1.25, Math.sin((i / 6) * TAU) * r * 1.25);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI; ctx.moveTo(Math.cos(a) * r * 0.75, Math.sin(a) * r * 0.75); ctx.lineTo(-Math.cos(a) * r * 0.75, -Math.sin(a) * r * 0.75); }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawMoon(x, y, r, value, s, falls) {
     ctx.fillStyle = INK;
     ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
     ctx.fillStyle = CREAM;
     ctx.beginPath(); ctx.arc(x, y, r * 0.72, 0.7, 0.7 + Math.PI); ctx.arc(x + r * 0.22, y - r * 0.26, r * 0.62, 0.7 + Math.PI, 0.7, true); ctx.fill();
-    if (value >= 10) label(String(Math.round(value)), x, y - r - 7, Math.max(10, 24 * s));
+    if (value < 10) return;
+    const size = Math.max(11, 25 * s), text = String(Math.round(value));
+    if (!falls) { label(text, x, y - r - 8, size); return; }
+    // Hold now and this one drops into the star
+    ctx.font = `700 ${size * 1.1}px ${FONT}`;
+    const wide = ctx.measureText(text).width + 12, high = size * 1.5;
+    ctx.fillStyle = YELLOW; ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.rect(x - wide / 2, y - r - 6 - high, wide, high); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x, y - r - 5 - high / 2);
   }
 
   function label(text, x, y, size, color = INK) {
@@ -261,21 +284,35 @@ export function createRenderer(canvas) {
     ctx.fillStyle = color; ctx.fillText(text, x, y);
   }
 
-  function drawPlayer(x, y, r, swing) {
+  function drawPlayer(x, y, r, swing, kind = 'wanderer') {
     // Momentum left, as a ring that empties
     ctx.lineCap = 'butt';
     ctx.lineWidth = Math.max(2.5, r * 0.3);
     ctx.strokeStyle = 'rgba(23,35,63,.2)';
     ctx.beginPath(); ctx.arc(x, y, r * 1.95, 0, TAU); ctx.stroke();
     ctx.strokeStyle = RED;
+    if (swing < 0.5) { ctx.setLineDash([r * 0.3, r * 0.2]); ctx.lineWidth *= 1.5; }
     ctx.beginPath(); ctx.arc(x, y, r * 1.95, -Math.PI / 2, -Math.PI / 2 + TAU * swing); ctx.stroke();
+    ctx.setLineDash([]);
+    drawPlanet(ctx, x, y, r, kind);
+  }
+
+  function drawPlanet(ctx, x, y, r, kind) {
     // A cream planet with its own ring: nothing else in the sky looks like it
     ctx.save();
     ctx.translate(x, y); ctx.rotate(-0.45);
     ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1.8, r * 0.2);
     ctx.beginPath(); ctx.ellipse(0, 0, r * 1.6, r * 0.5, 0, Math.PI, TAU); ctx.stroke();
     ctx.fillStyle = CREAM; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = RED; ctx.beginPath(); ctx.arc(0, 0, r * 0.88, 1.15 * Math.PI, 1.85 * Math.PI); ctx.fill();
+    ctx.fillStyle = RED;
+    ctx.beginPath();
+    if (kind === 'wanderer') ctx.arc(0, 0, r * 0.88, 1.15 * Math.PI, 1.85 * Math.PI);
+    else if (kind === 'magnet') { ctx.rect(-r * 0.62, -r * 0.75, r * 0.36, r * 0.6); ctx.rect(r * 0.26, -r * 0.75, r * 0.36, r * 0.6); ctx.rect(-r * 0.62, -r * 0.3, r * 1.24, r * 0.3); }
+    else if (kind === 'racer') { ctx.moveTo(-r * 0.25, -r * 0.8); ctx.lineTo(r * 0.75, -r * 0.15); ctx.lineTo(-r * 0.25, r * 0.1); }
+    else if (kind === 'gourmet') { ctx.arc(0, -r * 0.35, r * 0.48, 0, Math.PI); }
+    else if (kind === 'duo') { ctx.arc(-r * 0.4, -r * 0.4, r * 0.26, 0, TAU); ctx.moveTo(r * 0.66, -r * 0.4); ctx.arc(r * 0.4, -r * 0.4, r * 0.26, 0, TAU); }
+    else { ctx.moveTo(-r * 0.7, -r * 0.35); ctx.lineTo(0, -r * 0.8); ctx.lineTo(0, r * 0.05); ctx.moveTo(r * 0.7, -r * 0.35); ctx.lineTo(r * 0.12, -r * 0.8); ctx.lineTo(r * 0.12, r * 0.05); }
+    ctx.fill();
     ctx.beginPath(); ctx.ellipse(0, 0, r * 1.6, r * 0.5, 0, 0, Math.PI); ctx.stroke();
     ctx.restore();
   }
@@ -313,6 +350,22 @@ export function createRenderer(canvas) {
     notes = notes.filter((n) => n.life > 0);
   }
 
+  function drawBanner(y, turn, dt) {
+    if (!banner) return;
+    banner.life -= dt;
+    if (banner.life <= 0) { banner = null; return; }
+    const size = Math.max(19, Math.min(38, Math.min(w, h) * 0.05));
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, banner.life * 3);
+    ctx.translate(w / 2, y); ctx.rotate(turn);
+    let q = size;
+    ctx.font = `800 ${q}px ${FONT}`;
+    const wide = ctx.measureText(banner.text).width;
+    if (wide > w * 0.8) q *= (w * 0.8) / wide;
+    label(banner.text, 0, 0, q);
+    ctx.restore();
+  }
+
   // ---- one player ----
   function solo(s, view, dt, { rest = 0, frozen = false, demo = false, you = '', showPaths = true } = {}) {
     clock += dt;
@@ -321,6 +374,7 @@ export function createRenderer(canvas) {
     background(`solo ${w} ${h} ${view.x} ${view.y} ${view.r}`, (p) => printSkyDisc(p, view.x, view.y, k));
     const ahead = s.over || frozen ? 0 : rest;
     const pos = (b) => at(b.x + b.vx * ahead, b.y + b.vy * ahead);
+    shake = Math.max(0, shake - dt * 3);
 
     if (!frozen && !s.over) {
       trail.push({ x: s.body.x, y: s.body.y, t: clock });
@@ -357,22 +411,38 @@ export function createRenderer(canvas) {
       }
     }
 
+    // Moons that would drop if you held from now on
+    if (!demo && !s.over && !frozen && clock - dropsAt > 0.07) {
+      dropsAt = clock;
+      drops = s.moons.filter((m) => moonValue(m) >= 25).map((m) => ({ id: m.id, path: dropPath(s, m) })).filter((d) => d.path);
+    }
+    ctx.strokeStyle = INK; ctx.lineWidth = Math.max(3.5, 9 * k); ctx.lineCap = 'round';
+    for (const pass of [0, 1]) {
+      ctx.strokeStyle = pass ? YELLOW : INK; ctx.lineWidth = Math.max(4, 9 * k) - pass * 2; ctx.setLineDash([1, Math.max(8, 17 * k)]);
+      for (const d of drops) { ctx.beginPath(); for (const q of d.path) { const p = at(q.x, q.y); ctx.lineTo(p.x, p.y); } ctx.stroke(); }
+    }
+    ctx.setLineDash([]);
+
     const eye = pos(s.body);
-    drawStar(view.x, view.y, s.star.radius * k, 0, { awake: s.awake, look: Math.atan2(eye.y - view.y, eye.x - view.x) }, dt);
+    drawStar(view.x, view.y, s.star.radius * k, 0, { awake: s.awake, ray: Math.min(1, 55 / s.star.radius), look: Math.atan2(eye.y - view.y, eye.x - view.x) }, dt);
     for (const c of s.comets) {
       const p = pos(c), left = 1 - c.age / c.life;
       const grow = Math.min(1, c.age * 3 + (frozen ? 1 : 0));
-      drawComet(p.x, p.y, RULES.cometRadius * k * grow * (left < 0.2 ? 0.6 + left * 2 : 1), c.vx || 1, c.vy, 'plain', left);
+      const q = Math.max(6, RULES.cometRadius * k) * grow * (left < 0.2 ? 0.6 + left * 2 : 1);
+      if (c.kind === 'twin') drawComet(p.x + q * 1.1, p.y - q * 0.9, q * 0.85, c.vx || 1, c.vy, 'plain', left);
+      drawComet(p.x, p.y, c.kind === 'giant' ? q * 1.6 : q, c.vx || 1, c.vy, 'plain', left);
     }
-    for (const m of s.moons) { const p = pos(m); drawMoon(p.x, p.y, m.r * k * 1.1, demo ? 0 : moonValue(m), k); }
+    for (const c of s.ice) { const p = pos(c); drawIce(p.x, p.y, Math.max(8, c.r * k)); }
+    for (const m of s.moons) { const p = pos(m); drawMoon(p.x, p.y, Math.max(5, m.r * k * 1.1), demo ? 0 : moonValue(m), k, !s.over && drops.some((d) => d.id === m.id)); }
     const p = pos(s.body);
-    drawPlayer(p.x, p.y, Math.max(8, s.body.r * k), momentum(s));
+    drawPlayer(p.x, p.y, Math.max(8, s.body.r * k), momentum(s), s.planet);
     if (you) label(you, p.x, p.y - Math.max(8, s.body.r * k) * 2 - 12, 15);
     if (s.over && !demo) {
       ctx.strokeStyle = RED; ctx.lineWidth = 4;
       for (const q of [1, 1.45]) { ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(24, 60 * k) * q, 0, TAU); ctx.stroke(); }
     }
     drawEffects(at, k, dt);
+    drawBanner(view.y - view.r * 0.6, 0, dt);
   }
 
   // ---- two players ----
@@ -401,6 +471,7 @@ export function createRenderer(canvas) {
   function duel(s, dt, { rest = 0, frozen = false, lines = [[], []], linesAt = 118, legend = null } = {}) {
     clock += dt;
     const { upright, k, cx, cy } = duelView();
+    shake = Math.max(0, shake - dt * 3);
     const at = upright ? (x, y) => ({ x: cx + y * k, y: cy - x * k }) : (x, y) => ({ x: cx + x * k, y: cy + y * k });
     const HW = (upright ? DUEL.halfH : DUEL.halfW) * k, HH = (upright ? DUEL.halfW : DUEL.halfH) * k;
     background(`duel ${w} ${h}`, (p) => {
@@ -442,6 +513,7 @@ export function createRenderer(canvas) {
       drawComet(p.x, p.y, DUEL.cometRadius * k * Math.min(1, c.age * 4), v[0], v[1], c.kind, 0.6);
     }
     drawEffects(at, k, dt);
+    if (upright) { drawBanner(cy + HH * 0.24, 0, dt / 2); drawBanner(cy - HH * 0.24, Math.PI, dt / 2); } else drawBanner(cy + HH * 0.72, 0, dt);
 
     const size = Math.max(14, Math.min(24, 26 * k));
     s.stars.forEach((star, i) => {
@@ -468,6 +540,10 @@ export function createRenderer(canvas) {
   return {
     resize, reset, solo, duel, burst, note,
     gulp: (i) => { gulp[i] = 1; },
+    hasDrop: () => drops.length > 0,
+    shake: (v) => { shake = Math.max(shake, v); },
+    announce: (text, seconds = 1.8) => { banner = { text, life: seconds }; },
+    planet: (context, size, kind) => drawPlanet(context, size / 2, size / 2, size * 0.29, kind),
     setStill: (v) => { still = v; },
     isUpright: () => h > w,
     colors: { INK, RED, BLUE, YELLOW, CREAM },

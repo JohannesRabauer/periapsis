@@ -11,7 +11,7 @@ if (isMainThread) {
   const names = process.argv[4]?.split(',') ?? Object.keys(BOTS);
   const jobs = names.flatMap((name) => Array.from({ length: runs }, (_, i) => ({ name, seed: i + 1 }))).reverse();
   const results = Object.fromEntries(names.map((n) => [n, []]));
-  const threads = Math.max(1, Math.min(8, availableParallelism() - 4));
+  const threads = Math.max(1, Math.min(4, availableParallelism() - 2));
   await Promise.all(Array.from({ length: threads }, () => new Promise((done, fail) => {
     const w = new Worker(fileURLToPath(import.meta.url), { workerData: extra });
     const next = () => { const job = jobs.pop(); if (job) w.postMessage(job); else w.terminate().then(done); };
@@ -25,10 +25,11 @@ if (isMainThread) {
     const times = r.map((x) => x.time).sort((a, b) => a - b);
     const at = (q) => times[Math.floor((runs - 1) * q)].toFixed(0);
     console.log([name.padEnd(9), `time ${at(0.2)}/${at(0.5)}/${at(0.8)} max ${at(1)}`, `score ${m('score')} paid ${avg('paid')}`,
-      `bodies ${avg('mean')} best ${m('best')}`, `got ${avg('collected')} eaten ${avg('eaten')} lost ${avg('lost')} touch ${avg('swings')} merge ${avg('merges')}`,
+      `bodies ${avg('mean')} best ${m('best')}`, `got ${avg('collected')} eaten ${avg('eaten')} lost ${avg('lost')} touch ${avg('swings')} merge ${avg('merges')} pass ${avg('passes')} ice ${avg('ice')} chain ${avg('chain')}`,
       `edge ${r.filter((x) => x.over === 'edge').length}/${runs}`].join('  '));
   }
 } else {
-  Object.assign(RULES, workerData);
-  parentPort.on('message', ({ name, seed }) => parentPort.postMessage({ name, result: playSolo(BOTS[name], seed, { limit: 500 }) }));
+  const { planet, ...rules } = workerData;
+  Object.assign(RULES, rules);
+  parentPort.on('message', ({ name, seed }) => parentPort.postMessage({ name, result: playSolo(BOTS[name], seed, { limit: 500, planet }) }));
 }

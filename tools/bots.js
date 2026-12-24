@@ -1,5 +1,5 @@
 // Simple players of different skill, used by the tests and for tuning. Never published.
-import { RULES, DT, moveBody, createSolo, stepSolo } from '../public/js/solo.js';
+import { RULES, DT, moveBody, bodyDrag, moonValue, createSolo, stepSolo } from '../public/js/solo.js';
 import { DUEL, createDuel, stepDuel, moveComet } from '../public/js/duel.js';
 import { makeRng } from '../public/js/rng.js';
 
@@ -19,16 +19,16 @@ export function planner({ delay, every, horizon, slip = 0, comets = true, moons 
 
     const rate = (s, [first, t1, t2]) => {
       const step = 1 / 20;
-      const k = s.star.strength;
+      const k = s.star.strength, drag = bodyDrag(s);
       const b = copy(s.body);
       const ms = moons ? s.moons.map(copy) : [];
       // People aim ahead of their own reaction time.
-      for (let t = 0; t < delay; t += step) { moveBody(b, out, k, step); for (const m of ms) moveBody(m, out, k, step); }
+      for (let t = 0; t < delay; t += step) { moveBody(b, out, k, step, drag); for (const m of ms) moveBody(m, out, k, step, RULES.moonDrag); }
       const dead = ms.map(() => false);
       let value = 0, near = 1e9;
       for (let t = 0; t < horizon; t += step) {
         const on = t < t1 ? first : t < t1 + t2 ? !first : Math.hypot(b.x, b.y) > 230;
-        moveBody(b, on, k, step);
+        moveBody(b, on, k, step, drag);
         const r = Math.hypot(b.x, b.y);
         if (r < s.star.radius + 16 || r > RULES.arena - 8) return -1000 + t * 100;
         if (r > RULES.arena - 45) value -= 2;
@@ -37,12 +37,13 @@ export function planner({ delay, every, horizon, slip = 0, comets = true, moons 
           const d = Math.hypot(c.x + c.vx * t - b.x, c.y + c.vy * t - b.y);
           near = Math.min(near, d + t * 25);
         }
+        for (const c of s.ice) if (moons && t < 1.2 && Math.hypot(c.x + c.vx * t - b.x, c.y + c.vy * t - b.y) < 45) value -= 15;
         for (let i = 0; i < ms.length; i++) {
           if (dead[i]) continue;
-          moveBody(ms[i], on, k, step);
+          moveBody(ms[i], on, k, step, RULES.moonDrag);
           const q = Math.hypot(ms[i].x, ms[i].y);
           if (q > RULES.arena) { dead[i] = true; value -= 60; }
-          else if (q < s.star.radius + 6) { dead[i] = true; value += bank && s.moons[i].age > 12 ? 30 : -15; }
+          else if (q < s.star.radius + 6) { dead[i] = true; value += bank && moonValue(s.moons[i]) > 220 ? 60 : -45; }
         }
       }
       return value - Math.min(near, 500) * 0.25;
@@ -81,26 +82,26 @@ export const BOTS = {
   parkNear: parker(180),
   parkFar: parker(330),
   beginner: planner({ delay: 0.3, every: 0.3, horizon: 2.8, slip: 0.06 }),
-  medium: planner({ delay: 0.2, every: 0.2, horizon: 3, slip: 0.012 }),
-  strong: planner({ delay: 0.12, every: 0.12, horizon: 3, moons: true }),
+  medium: planner({ delay: 0.2, every: 0.2, horizon: 3, slip: 0.012, moons: true }),
+  strong: planner({ delay: 0.12, every: 0.12, horizon: 3, moons: true, bank: true }),
   expert: planner({ delay: 0.06, every: 0.08, horizon: 3.6, moons: true, bank: true }),
 };
 
-export function playSolo(bot, seed, { limit = 600 } = {}) {
-  const s = createSolo(seed);
+export function playSolo(bot, seed, { limit = 600, planet } = {}) {
+  const s = createSolo(seed, planet);
   const press = bot(seed);
   const stats = { swings: 0, merges: 0, lost: 0, bodySeconds: 0 };
   while (!s.over && s.time < limit) {
     stepSolo(s, press(s));
     stats.bodySeconds += (1 + s.moons.length) * DT;
     for (const e of s.events) {
-      if (e.type === 'swing') stats.swings++;
+      if (e.type === 'touch') stats.swings++;
       if (e.type === 'merge') stats.merges++;
       if (e.type === 'lost') stats.lost++;
     }
     s.events.length = 0;
   }
-  return { time: s.time, score: Math.round(s.score), over: s.over, best: s.best, paid: s.paid, eaten: s.star.eaten, collected: s.collected, ...stats, mean: stats.bodySeconds / s.time };
+  return { time: s.time, score: Math.round(s.score), over: s.over, best: s.best, paid: s.paid, eaten: s.star.eaten, collected: s.collected, ...s.stats, ...stats, mean: stats.bodySeconds / s.time };
 }
 
 export const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];

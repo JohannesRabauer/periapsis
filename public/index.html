@@ -17,6 +17,7 @@
     <p class="score"><span class="sr" data-text="score"></span> <b id="score">0</b></p>
     <p id="rate"></p>
   </div>
+  <ul id="goals" hidden></ul>
   <p id="hint" role="status" hidden></p>
 
   <nav id="tools">
@@ -39,7 +40,10 @@
     <div id="slot" aria-hidden="true"></div>
     <div class="choices">
       <button id="solo" class="big" data-text="playSolo"></button>
-      <button id="duel" class="big plain" data-text="playDuel"></button>
+      <div class="pair">
+        <button id="duel" class="big plain" data-text="playDuel"></button>
+        <button id="open-log" class="big plain"></button>
+      </div>
       <p id="best"></p>
     </div>
   </main>
@@ -49,12 +53,24 @@
     <p id="card-why"></p>
     <p id="card-score"></p>
     <p id="card-best"></p>
+    <p id="card-near"></p>
+    <ul id="card-goals"></ul>
     <dl id="card-stats"></dl>
+    <button id="try" hidden></button>
     <button id="again" class="big"></button>
     <div class="row">
       <button id="copy" class="plain"></button>
       <button id="to-menu" class="plain" data-text="menu"></button>
     </div>
+  </section>
+
+  <section id="log" role="dialog" aria-labelledby="log-title" hidden>
+    <h2 id="log-title" data-text="logbook"></h2>
+    <h3 data-text="goals"></h3>
+    <ul id="log-goals"></ul>
+    <h3 data-text="planets"></h3>
+    <div id="log-planets"></div>
+    <button id="close-log" class="big" data-text="close"></button>
   </section>
 </body>
 </html>

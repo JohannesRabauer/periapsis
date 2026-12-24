@@ -65,9 +65,15 @@ export function createAudio() {
     },
     quiet() { this.hum(false, 0); this.hum(false, 1); },
     collect(bodies) { box(bodies - 1); box(bodies + 1, { at: 0.08 }); },
-    payout(value) { [4, 2, 0].forEach((n, i) => box(n + (value > 150 ? 3 : 0), { at: i * 0.07, volume: 0.24 })); tone(90, { length: 0.35, volume: 0.35, type: 'sine', to: 45 }); },
+    /** The gulp climbs with each moon of a chain. */
+    payout(value, chain) { [0, 2, 4].forEach((n, i) => box(n + (chain - 1) * 2, { at: 0.06 + i * 0.07, volume: 0.24 })); tone(90, { length: 0.35, volume: 0.35, type: 'sine', to: 45 }); },
     merge() { box(3); box(5, { at: 0.05 }); },
     swing() { box(6, { volume: 0.12 }); },
+    pass() { [3, 5, 7].forEach((n, i) => box(n, { at: i * 0.045, volume: 0.16 })); },
+    visit() { box(5, { volume: 0.1 }); box(2, { at: 0.12, volume: 0.1 }); },
+    ice() { [9, 7, 8, 5].forEach((n, i) => box(n, { at: i * 0.06, volume: 0.14 })); },
+    chill() { tone(900, { length: 0.3, volume: 0.12, to: 300 }); },
+    goal() { [0, 4, 7].forEach((n, i) => box(n, { at: 0.1 + i * 0.1, volume: 0.2 })); },
     lost() { tone(330, { length: 0.45, volume: 0.12, to: 150 }); },
     over(win) {
       if (win) [0, 2, 3, 5].forEach((n, i) => box(n + 2, { at: i * 0.11 }));
