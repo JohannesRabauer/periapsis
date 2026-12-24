@@ -1,0 +1,74 @@
+/* Shared look of the ten paper games. Identical in every repository: do not edit per game.
+   A game only sets the variables in the first block, on :root, in its own stylesheet. */
+:root {
+  --gs-accent: #c8324f;      /* main button and highlights */
+  --gs-on-accent: #fff6e0;   /* text on the accent, contrast at least 4.5:1 */
+
+  --gs-ink: #2b1b33;
+  --gs-paper: #fff6e0;
+  --gs-paper-2: #f1dfb8;
+  --gs-soft: #6b5668;
+  --gs-p1: #c8324f;          /* player 1, always with the round mark */
+  --gs-p2: #1f6f96;          /* player 2, always with the diamond mark */
+  --gs-good: #2f7a4f;
+  --gs-display: Rockwell, "Rockwell Nova", "Roboto Slab", "Noto Serif", Cambria, Georgia, serif;
+  --gs-text: "Gill Sans", "Gill Sans MT", "Gill Sans Nova", "Trebuchet MS", "Noto Sans", system-ui, sans-serif;
+}
+.gs, .gs button, .gs input { font-family: var(--gs-text); color: var(--gs-ink); }
+.gs { font-size: 17px; line-height: 1.35; font-weight: 500; }
+.gs * { box-sizing: border-box; min-width: 0; }
+
+/* Paper card: menu, pause, results, dialogs */
+.gs-card { width: min(400px, 100%); max-height: 100%; overflow-y: auto; margin: auto; padding: 20px; display: grid; gap: 12px;
+  background: var(--gs-paper); color: var(--gs-ink); border: 3px solid var(--gs-ink); border-radius: 18px; box-shadow: 0 6px 0 var(--gs-ink); }
+.gs-card.wide { width: min(720px, 100%); }
+.gs-title { margin: 0; font: 900 clamp(34px, 9vmin, 50px)/1 var(--gs-display); letter-spacing: -.01em; text-align: center; text-wrap: balance; }
+.gs-tag { margin: 0; text-align: center; text-wrap: balance; }
+.gs-note { margin: 0; font-size: 15px; color: var(--gs-soft); text-align: center; }
+.gs-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.gs-foot { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+
+/* Buttons */
+.gs button.gs-btn, .gs a.gs-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 8px 14px;
+  font-size: 17px; font-weight: 700; line-height: 1.15; text-align: center; text-decoration: none; cursor: pointer; touch-action: manipulation;
+  color: var(--gs-ink); background: var(--gs-paper); border: 3px solid var(--gs-ink); border-radius: 12px; box-shadow: 0 4px 0 var(--gs-ink); transition: transform .06s, box-shadow .06s; }
+.gs button.gs-btn.main { min-height: 58px; font: 900 23px/1.1 var(--gs-display); color: var(--gs-on-accent); background: var(--gs-accent); }
+.gs button.gs-btn.icon { width: 48px; padding: 0; }
+.gs .gs-btn svg { width: 24px; height: 24px; flex: none; }
+@media (hover: hover) { .gs .gs-btn:hover { background: var(--gs-paper-2); } .gs button.gs-btn.main:hover { background: var(--gs-accent); filter: brightness(1.08); } }
+.gs .gs-btn:active { transform: translateY(4px); box-shadow: 0 0 0 var(--gs-ink); }
+.gs .gs-btn:disabled { opacity: .45; cursor: default; }
+.gs :focus-visible { outline: 3px solid var(--gs-ink); outline-offset: 3px; }
+.gs-lang { display: inline-flex; border: 3px solid var(--gs-ink); border-radius: 12px; overflow: hidden; box-shadow: 0 4px 0 var(--gs-ink); }
+.gs .gs-lang button { min-width: 48px; min-height: 42px; border: 0; background: var(--gs-paper); font-size: 16px; font-weight: 700; cursor: pointer; }
+.gs .gs-lang button[aria-pressed=true] { background: var(--gs-ink); color: var(--gs-paper); }
+.gs .gs-lang button:focus-visible { outline-offset: -6px; }
+
+/* In play: score top left, pause and sound top right, one hint at the bottom */
+.gs-score { font: 900 clamp(26px, 6vmin, 38px)/1 var(--gs-display); font-variant-numeric: tabular-nums; }
+.gs-label { font-size: 14px; font-weight: 700; }
+.gs-hint { max-width: min(520px, calc(100% - 24px)); padding: 9px 16px; text-align: center; text-wrap: balance; font-weight: 700;
+  background: var(--gs-paper); color: var(--gs-ink); border: 3px solid var(--gs-ink); border-radius: 12px; }
+
+/* Results and goals */
+.gs-result { font: 900 clamp(46px, 13vmin, 68px)/1 var(--gs-display); text-align: center; font-variant-numeric: tabular-nums; }
+.gs-new { justify-self: center; padding: 3px 12px; font-weight: 700; background: var(--gs-accent); color: var(--gs-on-accent); border-radius: 8px; transform: rotate(-2deg); }
+.gs-goals { margin: 0; padding: 0; display: grid; gap: 8px; list-style: none; }
+.gs-goals li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.gs-goals li::before { content: ""; width: 20px; height: 20px; border: 3px solid var(--gs-ink); border-radius: 6px; }
+.gs-goals li.done::before { background: var(--gs-good); box-shadow: inset 0 0 0 2px var(--gs-paper); }
+
+/* More games */
+.gs-dialog { position: fixed; inset: 0; z-index: 1000; display: grid; padding: 14px; background: #2b1b33b3; }
+/* The list scrolls, title and close button always stay visible */
+.gs-dialog > .gs-card { max-height: calc(100dvh - 28px); overflow: hidden; grid-template-rows: auto minmax(0, 1fr) auto; }
+.gs-dialog > .gs-card > .gs-games { overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
+.gs-games { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.gs a.gs-game { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px; color: var(--gs-ink); text-decoration: none; border: 3px solid var(--gs-ink); border-radius: 12px; }
+.gs a.gs-game:hover { background: var(--gs-paper-2); }
+.gs a.gs-game svg { width: 52px; height: 52px; display: block; }
+.gs a.gs-game b { display: block; font: 900 17px/1.1 var(--gs-display); }
+.gs a.gs-game span { font-size: 14px; line-height: 1.2; }
+
+@media (max-height: 460px) { .gs-card { padding: 12px; gap: 8px; } .gs-title { font-size: 30px; } .gs button.gs-btn { min-height: 44px; } .gs button.gs-btn.main { min-height: 46px; font-size: 20px; } .gs-result { font-size: 40px; } }
+@media (prefers-reduced-motion: reduce) { .gs .gs-btn { transition: none; } .gs .gs-btn:active { transform: none; } }

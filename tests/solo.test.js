@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULES, DT, PLANETS, unpaid, dropPath, spinOf, createSolo, stepSolo, pointsPerSecond, moonValue, predict, previewSeconds, momentum, boostSpeed, moveBody } from '../public/js/solo.js';
+import { RULES, DT, PLANETS, GATE_SKIES, unpaid, dropPath, spinOf, createSolo, stepSolo, pointsPerSecond, moonValue, predict, previewSeconds, momentum, boostSpeed, moveBody } from '../public/js/solo.js';
 
 const run = (s, seconds, hold = true) => { for (let t = 0; t < seconds && !s.over; t += DT) stepSolo(s, hold); return s; };
 const moon = (over = {}) => ({ id: 99, x: 0, y: -300, vx: 0, vy: 0, r: RULES.moonRadius, age: 10, saved: 0, grace: 0, merged: 1, size: 1, ...over });
@@ -82,7 +82,7 @@ test('a run without input or catch ends crisply: no endless drift', () => {
     let quiet = hold, caught = 0;
     while (!s.over) {
       stepSolo(s, s.time < hold);
-      if (s.collected > caught) { caught = s.collected; quiet = Math.max(quiet, s.time); }
+      if (s.collected + s.stats.rescues > caught) { caught = s.collected + s.stats.rescues; quiet = Math.max(quiet, s.time); }
     }
     assert.ok(s.time - quiet < 15, `seed ${seed}, held ${hold.toFixed(1)}: ${(s.time - quiet).toFixed(1)} s`);
   }
@@ -161,4 +161,92 @@ test('planets change the rules', () => {
   assert.equal(pointsPerSecond(g), 0.5);
   g.moons = [moon()];
   assert.equal(unpaid(g), Math.round(moonValue(moon()) * 2));
+});
+
+const still = (s) => { s.comets = []; s.cometTimer = 1e9; s.visitAt = 1e9; return s; };
+
+test('star and rim forgive once per run, the daredevil never', () => {
+  const s = still(createSolo(1));
+  Object.assign(s.body, { x: 0, y: 20, vx: 50, vy: -50 });
+  stepSolo(s, true);
+  assert.equal(s.over, null);
+  assert.equal(s.lives, 0);
+  run(s, 1.5);
+  assert.equal(s.over, null, 'thrown clear of the star');
+  Object.assign(s.body, { x: 0, y: RULES.arena + 1, vx: 0, vy: 90 });
+  stepSolo(s, true);
+  assert.equal(s.over, 'edge');
+  const rim = still(createSolo(1));
+  Object.assign(rim.body, { x: 0, y: RULES.arena + 1, vx: 0, vy: 90 });
+  stepSolo(rim, false);
+  assert.ok(rim.over === null && rim.body.vy < 0);
+  const d = still(createSolo(1, 'daredevil'));
+  Object.assign(d.body, { x: 0, y: 20 });
+  stepSolo(d, true);
+  assert.equal(d.over, 'star');
+});
+
+test('two gates open, one in, one out, and fade if ignored', () => {
+  const s = still(createSolo(3));
+  s.skyAge = RULES.gateAt;
+  stepSolo(s, true);
+  assert.equal(s.gates.length, 2);
+  const [a, b] = s.gates;
+  assert.notEqual(a.sky, b.sky);
+  const r = (g) => Math.hypot(g.x, g.y);
+  assert.ok(r(b) - r(a) > 110 && r(a) > s.star.radius + 60 && r(b) < RULES.arena - 60);
+  s.gates.forEach((g) => { g.age = RULES.gateLife; });
+  stepSolo(s, true);
+  assert.equal(s.gates.length, 0);
+  assert.ok(s.gateAt > s.skyAge);
+});
+
+test('a gate pays all moons as one chain and brings a fresh star', () => {
+  const s = still(createSolo(1));
+  s.star.eaten = 12; s.star.radius = 90;
+  s.moons = [moon({ age: 20, y: -300 }), moon({ id: 100, x: 300, y: 0 })];
+  const [big, small] = s.moons.map(moonValue);
+  s.gates = [{ id: 7, sky: 'ice', x: s.body.x, y: s.body.y, age: 0, life: 9 }];
+  s.skyAge = 50;
+  const before = s.score;
+  stepSolo(s, true);
+  assert.equal(s.sky, 'ice');
+  assert.equal(s.skyNo, 2);
+  assert.equal(s.moons.length, 0);
+  assert.ok(s.star.radius < 70);
+  assert.ok(momentum(s) > 0.95);
+  assert.ok(Math.abs(s.score - before - (RULES.gatePoints * 2 + small + big * 2)) < 25);
+});
+
+test('every sky plays by its own rule', () => {
+  const kinds = (sky, seconds = 30) => {
+    const s = createSolo(5, 'wanderer', sky), seen = [];
+    for (let i = 0; i < seconds * 120; i++) {
+      Object.assign(s.body, { x: 0, y: 260, vx: 150, vy: 0 });
+      stepSolo(s, true);
+      for (const e of s.events) if (e.type === 'visit') seen.push(e.kind);
+      s.events.length = 0;
+    }
+    return { s, seen };
+  };
+  assert.ok(kinds('rain').seen.every((k) => k === 'shower'));
+  assert.ok(kinds('ice').seen.length >= 4);
+  const g = kinds('giants', 3).s;
+  assert.ok(g.comets.some((c) => c.kind === 'giant') || g.moons.some((m) => m.size >= 3));
+  const b = still(createSolo(1, 'wanderer', 'bounce'));
+  b.moons = [moon({ y: -RULES.arena - 1, vy: -80 })];
+  Object.assign(b.body, { x: 0, y: RULES.arena + 1, vx: 30, vy: 90 });
+  stepSolo(b, false);
+  assert.ok(b.over === null && b.lives === 1 && b.body.vy < 0 && b.moons[0].vy > 0);
+  const f = still(createSolo(1, 'wanderer', 'feast'));
+  f.moons = [moon()];
+  assert.equal(unpaid(f), Math.round(moonValue(moon()) * 2));
+  assert.equal(GATE_SKIES.length, 5);
+});
+
+test('the opening is gentle: momentum fades more slowly at first', () => {
+  const s = still(createSolo(1)), late = still(createSolo(1));
+  late.time = RULES.softTo;
+  run(s, 6, true); run(late, 6, true);
+  assert.ok(momentum(s) > momentum(late) + 0.05);
 });

@@ -37,6 +37,7 @@ export function planner({ delay, every, horizon, slip = 0, comets = true, moons 
           const d = Math.hypot(c.x + c.vx * t - b.x, c.y + c.vy * t - b.y);
           near = Math.min(near, d + t * 25);
         }
+        for (const g of s.gates) near = Math.min(near, Math.hypot(g.x - b.x, g.y - b.y) - 20 + t * 25);
         for (const c of s.ice) if (moons && t < 1.2 && Math.hypot(c.x + c.vx * t - b.x, c.y + c.vy * t - b.y) < 45) value -= 15;
         for (let i = 0; i < ms.length; i++) {
           if (dead[i]) continue;
@@ -84,7 +85,7 @@ export const BOTS = {
   beginner: planner({ delay: 0.3, every: 0.3, horizon: 2.8, slip: 0.06 }),
   medium: planner({ delay: 0.2, every: 0.2, horizon: 3, slip: 0.012, moons: true }),
   strong: planner({ delay: 0.12, every: 0.12, horizon: 3, moons: true, bank: true }),
-  expert: planner({ delay: 0.06, every: 0.08, horizon: 3.6, moons: true, bank: true }),
+  expert: planner({ delay: 0.06, every: 0.12, horizon: 3, moons: true, bank: true }),
 };
 
 export function playSolo(bot, seed, { limit = 600, planet } = {}) {
@@ -101,7 +102,7 @@ export function playSolo(bot, seed, { limit = 600, planet } = {}) {
     }
     s.events.length = 0;
   }
-  return { time: s.time, score: Math.round(s.score), over: s.over, best: s.best, paid: s.paid, eaten: s.star.eaten, collected: s.collected, ...s.stats, ...stats, mean: stats.bodySeconds / s.time };
+  return { time: s.time, score: Math.round(s.score), over: s.over, best: s.best, paid: s.paid, eaten: s.star.eaten, collected: s.collected, skies: s.skyNo, ...s.stats, ...stats, mean: stats.bodySeconds / s.time };
 }
 
 export const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];

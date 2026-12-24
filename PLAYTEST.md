@@ -49,3 +49,31 @@ Holding on or parking ends after about 25 s with fewer than 500 points.
 - Average players vary a lot: some runs end after 40 s, others after 200 s.
 - The best simulated players all end at about 200 to 225 s, when the star fills the sky. Records are then about points per second, not survival.
 - Not checked: real people, real phones, Safari and Firefox, and how it sounds.
+
+# Improvement round, 24 December 2026
+
+**Look.** Menu, score, hints, pause, goals, help and results now follow `STYLE.md`. The sky is a paper theatre: three cut layers, clouds, stars on strings, and figures that light up star by star with every comet caught. The star's light fans out while it is awake. It opens its mouth when food comes near, chews, grins and sneezes. Moons watch it and get nervous before they fall in. The planet looks at the nearest comet or gate.
+
+**Softer start.** Momentum fades more slowly for the first 45 s, and star or rim throw you back once per run.
+
+**Longer, more varied runs.** Two gates open in every sky. Which one, now or later, and with how many moons: that is the choice. Five skies change how you fly. The big payout of a whole chain now comes with every gate.
+
+**Coming back.** A daily run, six more goals and two more planets (Pilgrim, Daredevil).
+
+## Balance (Wanderer, 24 runs each; before: 16 runs)
+
+| Player | Median time before | now | Median score now | Skies reached (mean) |
+|---|---|---|---|---|
+| Only holds on | 25 s | 39 s | about 690 | 1.0 |
+| Beginner | 42 s | 109 s | 4,915 | 3.2 |
+| Average | 59 s | 244 s | 16,083 | 4.8 |
+| Strong | 123 s | 288 s | 17,209 | 6.0 |
+| Expert | 175 s | 321 s | 19,304 | 6.8 |
+
+The expert was also retuned (shorter look-ahead), so its two values do not compare directly.
+
+## Still weak
+
+- Scores are about three times higher than before, so old best scores fall quickly. The thresholds for stars stayed as they were, so nobody loses one.
+- Average and strong players now end up close together in score.
+- Not checked: real people, real phones, Safari and Firefox, and how it sounds.

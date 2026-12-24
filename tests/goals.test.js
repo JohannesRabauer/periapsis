@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GOALS, PLANET_ORDER, activeGoals, isUnlocked, parseGoals, progress, starsFor, unlockAt } from '../public/js/goals.js';
-import { PLANETS, createSolo } from '../public/js/solo.js';
+import { GOALS, PLANET_ORDER, activeGoals, dailyOf, isUnlocked, parseGoals, progress, starsFor, unlockAt } from '../public/js/goals.js';
+import { GATE_SKIES, PLANETS, createSolo } from '../public/js/solo.js';
 import { BOTS, playSolo } from '../tools/bots.js';
 
 test('three goals at a time, three goals per planet', () => {
@@ -32,4 +32,14 @@ test('a beginner finishes the first goals within a few runs', () => {
   assert.ok(runs.some((r) => r.collected >= 3));
   assert.ok(runs.some((r) => r.eaten >= 1));
   assert.ok(runs.some((r) => r.best >= 4));
+});
+
+test('the daily run is the same all day and differs from the next one', () => {
+  const at = (d, h) => dailyOf(new Date(2026, 11, d, h), GATE_SKIES);
+  assert.deepEqual(at(24, 0), at(24, 23));
+  assert.equal(at(24, 5).day, 20261224);
+  const week = [24, 25, 26, 27, 28].map((d) => at(d, 9));
+  assert.equal(new Set(week.map((x) => x.planet)).size, 5);
+  assert.equal(new Set(week.map((x) => x.sky)).size, 5);
+  for (const x of week) assert.ok(createSolo(x.seed, x.planet, x.sky).sky === x.sky);
 });

@@ -15,9 +15,16 @@ export const GOALS = [
   { need: 4, of: (s) => s.stats.chain },
   { need: 8000, of: (s) => s.score },
   { need: 150, of: (s) => s.time },
+  // Skies behind the gates
+  { need: 2, of: (s) => s.skyNo },
+  { need: 3, of: (s) => s.stats.nova },
+  { need: 3, of: (s) => s.skyNo },
+  { need: 4, of: (s) => s.stats.ice },
+  { need: 20000, of: (s) => s.score },
+  { need: 5, of: (s) => s.skyNo },
 ];
 
-export const PLANET_ORDER = ['wanderer', 'magnet', 'racer', 'gourmet', 'duo', 'contrary'];
+export const PLANET_ORDER = ['wanderer', 'magnet', 'racer', 'gourmet', 'duo', 'contrary', 'pilgrim', 'daredevil'];
 const PER_PLANET = 3;
 
 /** Scores that earn one, two and three stars with any planet. */
@@ -40,4 +47,11 @@ export function parseGoals(text) {
     const list = JSON.parse(text ?? '[]');
     return new Set(Array.isArray(list) ? list.filter((i) => Number.isInteger(i) && i >= 0 && i < GOALS.length) : []);
   } catch { return new Set(); }
+}
+
+/** The daily run: same planet, sky and seed for everyone on that day. */
+export function dailyOf(date, skies) {
+  const day = date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+  const n = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 864e5);
+  return { day, seed: day, planet: PLANET_ORDER[n % PLANET_ORDER.length], sky: skies[(n * 2 + 1) % skies.length] };
 }

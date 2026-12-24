@@ -1,11 +1,12 @@
 // Connects rules, drawing, sound, controls and menus.
-import { DT, RULES, createSolo, stepSolo, pointsPerSecond, unpaid, momentum } from './solo.js';
-import { GOALS, PLANET_ORDER, activeGoals, isUnlocked, parseGoals, progress, starsFor, unlockAt } from './goals.js';
+import { DT, RULES, createSolo, stepSolo, pointsPerSecond, unpaid, momentum, GATE_SKIES } from './solo.js';
+import { GOALS, PLANET_ORDER, activeGoals, dailyOf, isUnlocked, parseGoals, progress, starsFor, unlockAt } from './goals.js';
 import { DUEL, createDuel, stepDuel } from './duel.js';
 import { soloLayout } from './layout.js';
 import { createRenderer } from './render.js';
 import { createAudio } from './audio.js';
-import { pickLanguage, translate } from './i18n.js';
+import { TEXTS, translate } from './i18n.js';
+import { ICONS, getLang, getMuted, openMoreGames, setLang, setMuted } from './series.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -20,9 +21,9 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 draw.setStill(calm.matches);
 calm.addEventListener?.('change', () => draw.setStill(calm.matches));
 
-let lang = pickLanguage(store.get('lang'), navigator.language);
+let lang = getLang(store.get('lang'));
 const t = (key, values) => translate(lang, key, values);
-let muted = store.get('muted') === '1';
+let muted = getMuted(store.get('muted') === '1');
 audio.setMuted(muted);
 // Scores from before there were planets belong to the first one.
 const bests = Object.fromEntries(PLANET_ORDER.map((p) => [p, Number(store.get(`best.${p}`)) || (p === 'wanderer' && Number(store.get('best'))) || 0]));
@@ -30,7 +31,9 @@ const done = parseGoals(store.get('goals'));
 let planet = store.get('planet');
 if (!PLANET_ORDER.includes(planet) || !isUnlocked(planet, done)) planet = 'wanderer';
 let runGoals = [], freshGoals = [];
-let logOpen = false;
+let sheet = null; // 'goals' | 'help'
+let daily = null; // today's run, while it is being flown
+let looked = null; // a locked planet whose rule is being read
 
 // mode: menu | solo | duel. phase: ready (frozen until pressed) | play | over | paused
 let mode = 'menu', phase = 'ready', resumed = false;
@@ -40,6 +43,11 @@ let rest = 0, last = 0, overAt = 0, cardShown = false, newBest = false;
 let ready = [false, false];
 let beaten = 0; // the best score this run had to beat
 let shareText = '';
+
+/** Today's best score of the daily run. */
+function dailyBest(day) {
+  try { const d = JSON.parse(store.get('daily')); return d.day === day ? Number(d.best) || 0 : 0; } catch { return 0; }
+}
 
 // ---- input: every pointer and key belongs to a player ----
 const pointers = new Map();
@@ -69,11 +77,11 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) addEventListener(type, (e) => pointers.delete(e.pointerId), true);
 for (const type of ['contextmenu', 'gesturestart', 'dblclick']) document.addEventListener(type, (e) => e.preventDefault());
-document.addEventListener('touchmove', (e) => { if (!e.target.closest?.('#card, #log')) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', (e) => { if (!e.target.closest?.('.gs-card')) e.preventDefault(); }, { passive: false });
 
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (logOpen) { if (e.code === 'Escape') closeLog(); return; }
+  if (sheet) { if (e.code === 'Escape') closeSheet(); return; }
   if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) {
     if (phase === 'paused') resume(); else if (mode !== 'menu' && phase !== 'over') pause(); else if (mode !== 'menu') toMenu();
     return;
@@ -111,12 +119,13 @@ function pressed(player) {
 
 // ---- flow ----
 function startSolo() {
-  game = createSolo((Math.random() * 2 ** 32) >>> 0, planet);
+  game = daily ? createSolo(daily.seed, daily.planet, daily.sky) : createSolo((Math.random() * 2 ** 32) >>> 0, planet);
   runGoals = activeGoals(done);
   freshGoals = [];
   begin('solo');
   teach.begin();
   arrange();
+  if (daily) draw.announce(t('daily'), 4, { more: t('dailyToday', { planet: t(daily.planet), sky: t(daily.sky) }) });
 }
 function startDuel() { game = createDuel((Math.random() * 2 ** 32) >>> 0); begin('duel'); }
 
@@ -158,8 +167,10 @@ function finish() {
   newBest = false;
   if (mode === 'solo') {
     const points = Math.floor(game.score);
-    beaten = bests[planet];
-    if (points > beaten) { bests[planet] = points; newBest = true; store.set(`best.${planet}`, String(points)); }
+    beaten = daily ? dailyBest(daily.day) : bests[planet];
+    newBest = points > beaten;
+    if (newBest && daily) store.set('daily', JSON.stringify({ day: daily.day, best: points }));
+    else if (newBest) { bests[planet] = points; store.set(`best.${planet}`, String(points)); }
   }
   refresh();
 }
@@ -189,6 +200,7 @@ const teach = {
       if (game.collected) { this.step = 9; store.set('taught', String((Number(store.get('taught')) || 0) + 1)); }
       else return game.time - this.since < 1.4 ? 'hintRelease' : 'hintComet';
     }
+    if (game.gates.length && this.text !== 'hintGate') this.show('hintGate', 7);
     if (this.text && game.time < this.until) return this.text;
     if (draw.hasDrop()) this.show('hintValue', 4);
     return momentum(game) < 0.5 ? 'hintSink' : null;
@@ -201,7 +213,7 @@ function soloEvents() {
   for (const e of game.events) {
     if (e.type === 'wake' || e.type === 'doze') audio.hum(e.type === 'wake');
     if (e.type === 'collect') { audio.collect(e.bodies); draw.burst(e.x, e.y, 14, colors.YELLOW); teach.show('hintMoon', 4); if (e.kind !== 'plain') halt(0.05, 0.3); }
-    if (e.type === 'payout') { audio.payout(e.value, e.chain); halt(0.05 + e.chain * 0.02, Math.min(1, 0.3 + e.value / 500)); draw.gulp(0); draw.burst(e.x, e.y, 16, colors.RED); draw.note(e.chain > 1 ? t('chain', { n: e.value, chain: e.chain }) : `+${e.value}`, e.x, e.y, { size: 26 + e.chain * 5 }); teach.show('hintPayout', 5); }
+    if (e.type === 'payout') { if (e.chain > 1) draw.glad(); audio.payout(e.value, e.chain); halt(0.05 + e.chain * 0.02, Math.min(1, 0.3 + e.value / 500)); draw.gulp(0); draw.burst(e.x, e.y, 16, colors.RED); draw.note(e.chain > 1 ? t('chain', { n: e.value, chain: e.chain }) : `+${e.value}`, e.x, e.y, { size: 26 + e.chain * 5 }); teach.show('hintPayout', 5); }
     if (e.type === 'lost') { audio.lost(); draw.note(t('lost'), e.x, e.y, { size: 20 }); teach.show('hintLost', 4); }
     if (e.type === 'merge') { audio.merge(); draw.burst(e.x, e.y, 8, colors.INK); }
     if (e.type === 'touch') { audio.swing(); draw.burst(e.x, e.y, 6, colors.CREAM); if (e.value) draw.note(`+${e.value}`, e.x, e.y, { size: 20 }); }
@@ -209,6 +221,13 @@ function soloEvents() {
     if (e.type === 'visit') { audio.visit(); draw.announce(t(`visit_${e.kind}`)); if (e.kind === 'ice') teach.show('hintIce', 6); }
     if (e.type === 'ice') { audio.ice(); halt(0.08, 0.6); draw.gulp(0); draw.burst(e.x, e.y, 20, colors.CREAM); draw.note(t('shrink', { n: e.value }), e.x, e.y); }
     if (e.type === 'chill') { audio.chill(); halt(0.06, 0.5); draw.burst(e.x, e.y, 16, colors.CREAM); draw.note(t('chill'), e.x, e.y); }
+    if (e.type === 'gates') { audio.visit(); draw.announce(t('gatesOpen')); }
+    if (e.type === 'bounce') { audio.swing(); draw.burst(e.x, e.y, 5, colors.CREAM); }
+    if (e.type === 'rescue') { audio.rescue(e.reason); halt(0.16, 1); draw.dizzy(e.reason === 'star'); draw.burst(e.x, e.y, 18, colors.CREAM); draw.announce(t(e.reason === 'star' ? 'sneeze' : 'boing')); teach.show('hintRescue', 4); }
+    if (e.type === 'nova') {
+      audio.nova(e.moons.length); halt(0.22, 1); draw.nova(e); draw.announce(t('nova', { n: number(e.value) }), 2.4, { more: t('sky', { n: game.skyNo }) + ': ' + t(e.sky) });
+      teach.text = null; teach.show(`${e.sky}Text`, 6);
+    }
     if (e.type === 'over') { draw.announce('', 0); audio.over(false); halt(0, 1); draw.burst(e.x, e.y, 26, colors.INK); if (e.reason === 'star') draw.gulp(0); }
   }
   game.events.length = 0;
@@ -219,7 +238,7 @@ function soloEvents() {
     store.set('goals', JSON.stringify([...done]));
     audio.goal();
     const won = PLANET_ORDER.find((p) => unlockAt(p) === done.size);
-    draw.announce(won ? t('unlocked', { planet: t(won) }) : t('goalDone', { goal: goalText(i) }), 2.6);
+    draw.announce(won ? t('unlocked', { planet: t(won) }) : t('goalDone'), 2.6, { more: goalText(i), wait: true });
   }
 }
 
@@ -268,21 +287,23 @@ function refresh() {
   for (const el of document.querySelectorAll('[data-text]')) el.textContent = t(el.dataset.text);
   for (const el of document.querySelectorAll('[data-label]')) el.setAttribute('aria-label', t(el.dataset.label));
   for (const el of document.querySelectorAll('#lang button')) el.setAttribute('aria-pressed', String(el.dataset.lang === lang));
-  $('sound').classList.toggle('muted', muted);
-  $('sound').setAttribute('aria-label', t(muted ? 'soundOff' : 'soundOn'));
-  $('menu').hidden = mode !== 'menu';
-  $('hud').hidden = mode !== 'solo';
-  $('pause').hidden = mode === 'menu' || phase === 'over' || phase === 'paused';
-  $('best').textContent = `${t(planet)}${bests[planet] ? ` · ${t('best', { n: number(bests[planet]) })}` : ''}`;
-  $('open-log').textContent = `${t('logbook')} ${done.size}/${GOALS.length}`;
+  $('pause').innerHTML = ICONS.pause;
+  for (const el of document.querySelectorAll('.sound')) {
+    el.innerHTML = muted ? ICONS.soundOff : ICONS.soundOn;
+    el.setAttribute('aria-label', t(muted ? 'soundOff' : 'soundOn'));
+  }
+  const open = phase === 'paused' || (phase === 'over' && cardShown);
+  $('menu').hidden = mode !== 'menu' || Boolean(sheet);
+  $('sheet').hidden = !sheet;
+  $('card').hidden = !open;
+  $('hud').hidden = mode !== 'solo' || (phase === 'over' && cardShown);
+  $('tools').hidden = mode === 'menu' || open;
+  $('pause').hidden = phase === 'over';
   $('info').hidden = mode !== 'solo' || phase === 'over' || phase === 'paused';
   $('goals').hidden = !(mode === 'solo' && phase === 'ready' && !resumed) || !runGoals.length;
   $('goals').replaceChildren(...runGoals.map((i) => goalItem(i)));
-  $('log').hidden = !logOpen;
-  if (logOpen) fillLog();
-  const open = phase === 'paused' || (phase === 'over' && cardShown);
-  $('card').hidden = !open;
-  $('tools').hidden = logOpen || (phase === 'over' && cardShown);
+  if (mode === 'menu') fillMenu();
+  if (sheet) fillSheet();
   if (open) fillCard();
 }
 
@@ -290,75 +311,104 @@ const number = (n) => Math.floor(n).toLocaleString(lang === 'de' ? 'de-DE' : 'en
 
 function fillCard() {
   const over = phase === 'over', solo = mode === 'solo';
-  let near = '', title = t('paused'), why = '', points = '', record = '', stats = [];
+  let near = '', title = t('pause'), points = '', record = '';
   if (over && solo) {
-    title = t(game.over === 'star' ? 'overStar' : 'overEdge');
-    why = t(game.over === 'edge' ? 'overEdgeWhy' : momentum(game) < 0.5 ? 'overSinkWhy' : 'overStarWhy');
+    title = t(game.over === 'edge' ? 'overEdgeWhy' : momentum(game) < 0.5 ? 'overSinkWhy' : 'overStarWhy');
     points = number(game.score);
     const gap = beaten - Math.floor(game.score) + 1;
-    record = newBest ? t('newBest') : gap < beaten * 0.3 ? t('toBest', { n: number(gap) }) : t('best', { n: number(beaten) });
-    const value = unpaid(game);
-    if (value >= 10) near = t(game.moons.length === 1 ? 'unpaidOne' : 'unpaidMany', { n: number(value), count: game.moons.length });
-    stats = [['statTime', t('seconds', { n: Math.floor(game.time) })], ['statBodies', game.best], ['statPaid', number(game.paid)]];
-    shareText = t('shareSolo', { score: points, time: Math.floor(game.time), bodies: game.best, url: location.origin + location.pathname });
+    record = newBest ? t('newBest') : gap < beaten * 0.3 ? t('toBest', { n: number(gap) }) : t(daily ? 'dailyBest' : 'best', { n: number(beaten) });
+    const value = unpaid(game), time = Math.floor(game.time);
+    near = value >= 10 ? t(game.moons.length === 1 ? 'unpaidOne' : 'unpaidMany', { n: number(value), count: game.moons.length })
+      : t('runLine', { sky: game.skyNo, time });
+    shareText = t('shareSolo', { score: points, time, sky: game.skyNo, url: location.origin + location.pathname });
   } else if (over) {
     const [a, b] = game.stars.map((x) => x.score);
-    title = t(game.winner ? 'winBlue' : 'winRed');
+    title = t('duelWin', { player: t(game.winner ? 'player2' : 'player1') });
     points = `${a} : ${b}`;
     shareText = t('shareDuel', { winner: title, a, b, url: location.origin + location.pathname });
   }
   $('card-title').textContent = title;
-  $('card-why').textContent = why;
   $('card-score').textContent = points;
   $('card').classList.toggle('wide', over && solo);
   const won = over && solo && freshGoals.length && PLANET_ORDER.find((p) => unlockAt(p) > done.size - freshGoals.length && unlockAt(p) <= done.size);
   $('try').hidden = !won;
-  if (won) { $('try').textContent = t('tryPlanet', { planet: t(won) }); $('try').dataset.planet = won; }
+  if (won) { $('try').textContent = t('flyNow', { planet: t(won) }); $('try').dataset.planet = won; }
   $('card-near').textContent = won ? t('unlocked', { planet: t(won) }) : near;
   $('card-goals').replaceChildren(...(over && solo ? runGoals.map((i) => goalItem(i, game)) : []));
   $('card-best').textContent = record;
-  $('card-best').className = over && newBest ? 'new' : '';
-  $('card-stats').replaceChildren(...stats.flatMap(([key, value]) => {
-    const dt = document.createElement('dt'), dd = document.createElement('dd');
-    dt.textContent = t(key); dd.textContent = value;
-    return [dt, dd];
-  }));
+  $('card-best').className = over && newBest ? 'gs-new' : '';
   $('again').textContent = t(!over ? 'resume' : solo ? 'again' : 'rematch');
   $('copy').hidden = !over;
   $('copy').textContent = t('copy');
 }
 
-function fillLog() {
-  $('log-planets').replaceChildren(...PLANET_ORDER.map((p) => {
-    const open = isUnlocked(p, done), stars = starsFor(bests[p]);
-    const button = document.createElement('button'), art = document.createElement('canvas');
-    const name = document.createElement('strong'), text = document.createElement('span'), rank = document.createElement('span');
-    button.className = 'planet';
-    button.dataset.planet = p;
-    button.disabled = !open;
-    button.setAttribute('aria-pressed', String(p === planet));
-    art.width = art.height = 102;
-    const brush = art.getContext('2d');
-    brush.scale(3, 3);
-    draw.planet(brush, 34, p);
-    name.textContent = t(p);
-    text.textContent = t(`${p}Text`);
-    rank.textContent = !open ? t('lockedAt', { n: unlockAt(p), have: done.size })
-      : `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)} ${bests[p] ? t('best', { n: number(bests[p]) }) : ''}`;
-    if (open) rank.setAttribute('aria-label', `${t('starsOf', { n: stars })} ${bests[p] ? t('best', { n: number(bests[p]) }) : ''}`);
-    button.append(art, name, text, rank);
-    button.addEventListener('click', () => { planet = p; store.set('planet', p); refresh(); $('log').querySelector(`[data-planet=${p}]`).focus({ preventScroll: true }); });
-    return button;
-  }));
-  if (done.size === GOALS.length) {
-    const li = document.createElement('li');
-    li.textContent = t('goalsDone');
-    $('log-goals').replaceChildren(li);
-  } else $('log-goals').replaceChildren(...activeGoals(done).map((i) => goalItem(i)));
+/** A small picture drawn with the brush of the game. */
+function picture(width, height, paint) {
+  const art = document.createElement('canvas');
+  art.width = width * 3; art.height = height * 3;
+  const brush = art.getContext('2d');
+  brush.scale(3, 3);
+  paint(brush);
+  return art;
 }
 
-function openLog() { logOpen = true; refresh(); $('log').scrollTop = 0; $('close-log').focus({ preventScroll: true }); }
-function closeLog() { logOpen = false; refresh(); $('open-log').focus({ preventScroll: true }); }
+function fillMenu() {
+  if ($('planets').childElementCount !== PLANET_ORDER.length) {
+    $('planets').replaceChildren(...PLANET_ORDER.map((p) => {
+      const button = document.createElement('button');
+      button.className = 'planet';
+      button.dataset.planet = p;
+      button.append(picture(44, 42, (brush) => draw.planet(brush, 22, 21, 12, p)));
+      button.addEventListener('click', () => {
+        looked = isUnlocked(p, done) ? null : p;
+        if (!looked) { planet = p; store.set('planet', p); }
+        refresh();
+      });
+      return button;
+    }));
+  }
+  for (const button of $('planets').children) {
+    const p = button.dataset.planet, open = isUnlocked(p, done);
+    button.classList.toggle('locked', !open);
+    button.setAttribute('aria-pressed', String(p === (looked ?? planet)));
+    button.setAttribute('aria-label', open ? t(p) : `${t(p)}. ${t('lockedAt', { n: unlockAt(p), have: done.size })}`);
+  }
+  const p = looked ?? planet, name = document.createElement('b'), rule = document.createElement('span'), rank = document.createElement('span');
+  const stars = starsFor(bests[p]);
+  name.textContent = t(p);
+  rule.textContent = t(`${p}Text`);
+  rank.textContent = looked ? t('lockedAt', { n: unlockAt(p), have: done.size })
+    : bests[p] ? `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)} ${t('best', { n: number(bests[p]) })}` : '';
+  if (rank.textContent && !looked) rank.setAttribute('aria-label', `${t('starsOf', { n: stars })}, ${t('best', { n: number(bests[p]) })}`);
+  $('planet-text').replaceChildren(name, rule, rank);
+}
+
+function fillSheet() {
+  const list = $('sheet-list');
+  $('sheet-title').textContent = t(sheet);
+  list.className = sheet === 'goals' ? 'gs-goals' : '';
+  if (sheet === 'goals') {
+    const now = activeGoals(done), rest = GOALS.map((_, i) => i).filter((i) => !now.includes(i));
+    $('sheet-note').textContent = done.size === GOALS.length ? t('goalsDone') : `${t('allPlanets', { have: done.size, n: GOALS.length })}. ${t('nextPlanet')}`;
+    list.replaceChildren(...[...now, ...rest.filter((i) => !done.has(i)), ...rest.filter((i) => done.has(i))].map((i) => {
+      const li = goalItem(i);
+      if (!now.includes(i) && !done.has(i)) li.className = 'later';
+      return li;
+    }));
+    return;
+  }
+  $('sheet-note').textContent = '';
+  list.replaceChildren(...['help1', 'help2', 'help3', 'help4', 'help5', 'help6', 'help7'].map((key) => {
+    const li = document.createElement('li'), text = document.createElement('span');
+    li.className = 'how';
+    text.textContent = t(key);
+    li.append(picture(52, 44, (brush) => draw.sample(brush, key)), text);
+    return li;
+  }));
+}
+
+function openSheet(kind) { sheet = kind; refresh(); $('sheet-list').scrollTop = 0; $('close-sheet').focus({ preventScroll: true }); }
+function closeSheet() { const from = sheet; sheet = null; refresh(); $(`open-${from}`).focus({ preventScroll: true }); }
 
 async function copyResult() {
   let ok = false;
@@ -377,24 +427,37 @@ const click = (id, action) => $(id).addEventListener('click', (e) => {
   if (e.detail > 0) $(id).blur(); // after a mouse click or tap, Space belongs to the star again
   action();
 });
-click('solo', startSolo);
+click('solo', () => { daily = null; startSolo(); });
+click('daily', () => { daily = dailyOf(new Date(), GATE_SKIES); startSolo(); });
 click('duel', startDuel);
 click('pause', pause);
-click('open-log', openLog);
-click('try', () => { planet = $('try').dataset.planet; store.set('planet', planet); startSolo(); });
-click('close-log', closeLog);
+click('open-goals', () => openSheet('goals'));
+click('open-help', () => openSheet('help'));
+click('close-sheet', closeSheet);
+click('more', () => openMoreGames('periapsis', lang));
+click('try', () => { planet = $('try').dataset.planet; store.set('planet', planet); daily = null; startSolo(); });
 click('again', () => (phase === 'paused' ? resume() : restart()));
 click('to-menu', toMenu);
 click('copy', copyResult);
-click('sound', () => { muted = !muted; store.set('muted', muted ? '1' : '0'); audio.setMuted(muted); refresh(); });
+for (const el of document.querySelectorAll('.sound')) {
+  el.addEventListener('click', (e) => {
+    audio.start();
+    if (e.detail > 0) el.blur();
+    muted = !muted; setMuted(muted); audio.setMuted(muted); refresh();
+  });
+}
 for (const el of document.querySelectorAll('#lang button')) {
-  el.addEventListener('click', () => { lang = el.dataset.lang; store.set('lang', lang); refresh(); });
+  el.addEventListener('click', () => { lang = el.dataset.lang; setLang(lang); refresh(); });
 }
 
 // ---- drawing ----
-function fit(box) {
-  const r = Math.max(60, Math.min(box.width, box.height) / 2 - 6);
-  return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2), r: Math.round(r) };
+/** In the menu the star sits beside or above the card, where it can be seen. */
+function menuView() {
+  const card = document.querySelector('#menu .gs-card').getBoundingClientRect();
+  const { w, h } = size;
+  if (!card.width) return { x: w / 2, y: h / 2, r: Math.min(w, h) / 2 };
+  return w > h ? { x: Math.round(card.left * 0.52), y: Math.round(h * 0.5), r: Math.round(h * 0.6) }
+    : { x: Math.round(w / 2), y: Math.round(Math.max(50, card.top * 0.5)), r: Math.round(w * 0.75) };
 }
 
 /** The menu shows the game playing itself, gently. */
@@ -417,26 +480,31 @@ function arrange() {
   const info = $('info'), goals = $('goals'), hint = $('hint'), hud = $('hud').getBoundingClientRect();
   const was = [info.hidden, goals.hidden, hint.hidden, hint.textContent];
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-  const base = { w: size.w, h: size.h, hudBottom: hud.bottom, edge: hud.left, column: Math.max(12.5 * rem, hud.width) };
+  const base = { w: size.w, h: size.h, hudBottom: hud.bottom, edge: hud.left, column: Math.max(13.5 * rem, hud.width) };
   const place = ({ left, top, width, height }) => Object.assign(info.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: height ? `${height}px` : 'auto' });
   info.hidden = goals.hidden = hint.hidden = false;
   hint.textContent = t('hintStart');
   place({ ...soloLayout({ ...base, textHeight: 0 }).box, height: 0 });
-  const layout = soloLayout({ ...base, textHeight: Math.max(info.offsetHeight, 4.4 * rem) });
+  let textHeight = info.offsetHeight;
+  goals.hidden = true;
+  for (const key of HINTS) { hint.textContent = t(key); textHeight = Math.max(textHeight, info.offsetHeight); }
+  const layout = soloLayout({ ...base, textHeight });
   place(layout.box);
   arena = layout.view;
   [info.hidden, goals.hidden, hint.hidden, hint.textContent] = was;
 }
+const HINTS = [...Object.keys(TEXTS.en).filter((k) => k.startsWith('hint')), ...GATE_SKIES.map((k) => `${k}Text`)];
 let arena = { x: 0, y: 0, r: 60 };
 
 function duelLines() {
   if (phase === 'over') return [0, 1].map((i) => [t(game.winner === i ? 'duelWon' : 'duelLost')]);
-  if (phase === 'ready') return [0, 1].map((i) => ready[i] ? [t('duelWait')]
+  if (phase === 'ready') return [0, 1].map((i) => ready[i] ? [t('duelReady')]
     : [coarse ? t('duelTouch') : t('duelKey', { key: 'AL'[i] }), t('duelGoal', { n: DUEL.goal }), t('duelTire')]);
   if (game.sudden) return [[t('duelSudden')], [t('duelSudden')]];
   return [[], []];
 }
 
+const skyNames = () => Object.fromEntries(GATE_SKIES.map((k) => [k, t(k)]));
 let shownScore = null;
 function frame(now) {
   requestAnimationFrame(frame);
@@ -446,7 +514,7 @@ function frame(now) {
 
   if (mode === 'menu') {
     runDemo(dt);
-    draw.solo(demo, fit($('slot').getBoundingClientRect()), dt, { rest, demo: true });
+    draw.solo(demo, menuView(), dt, { rest, demo: true });
     return;
   }
   if (stop > 0) stop -= dt;
@@ -463,12 +531,17 @@ function frame(now) {
   const frozen = phase !== 'play';
   if (mode === 'solo') {
     draw.solo(game, arena, phase === 'paused' ? 0 : dt, {
-      rest, frozen, you: phase === 'ready' ? t('you') : '',
+      rest, frozen, you: phase === 'ready' ? t('you') : '', names: skyNames(),
     });
     const points = number(game.score);
     if (points !== shownScore) { $('score').textContent = shownScore = points; }
     const rate = t('perSecond', { n: pointsPerSecond(game).toLocaleString(lang === 'de' ? 'de-DE' : 'en-GB', { maximumFractionDigits: 1 }) });
     if ($('rate').textContent !== rate) $('rate').textContent = rate;
+    const used = game.lives < 1;
+    if ($('life').classList.contains('used') !== used || !$('life').hasAttribute('aria-label')) {
+      $('life').classList.toggle('used', used);
+      $('life').setAttribute('aria-label', t(used ? 'noLife' : 'life'));
+    }
   } else {
     draw.duel(game, phase === 'paused' ? 0 : dt, {
       rest, frozen, lines: duelLines(), linesAt: phase === 'over' ? 398 : 118,

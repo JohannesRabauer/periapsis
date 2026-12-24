@@ -3,76 +3,78 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#a9c8ce">
+  <meta name="theme-color" content="#a9c6cc">
   <meta name="description" content="A gravity game with one button, for one or two players.">
   <title>Periapsis</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="series.css">
   <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/series.js"></script>
   <script type="module" src="js/main.js"></script>
 </head>
-<body data-mode="menu">
+<body class="gs" data-mode="menu">
   <canvas id="sky" tabindex="-1" role="img" data-label="canvas"></canvas>
 
   <div id="hud" hidden>
-    <p class="score"><span class="sr" data-text="score"></span> <b id="score">0</b></p>
-    <p id="rate"></p>
+    <p class="line"><span class="sr" data-text="score"></span><b id="score" class="gs-score">0</b>
+      <svg id="life" viewBox="0 0 24 22" role="img"><path d="M12 20C-3 10 3 1 8 2q3 .4 4 3.500Q13 2.400 16 2c5-1 11 8-4 18z"/></svg></p>
+    <p id="rate" class="gs-label"></p>
   </div>
   <div id="info" hidden>
-    <ul id="goals" hidden></ul>
-    <p id="hint" role="status" hidden></p>
+    <ul id="goals" class="gs-goals" hidden></ul>
+    <p id="hint" class="gs-hint" role="status" hidden></p>
   </div>
 
   <nav id="tools">
-    <button id="pause" class="round" data-label="pause" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
-    </button>
-    <button id="sound" class="round">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h4L13 5v14l-5-4.5H4z"/><path class="on" d="M16 9q2 3 0 6M18.5 6.5q4 5.5 0 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
-    </button>
-    <div id="lang" role="group" data-label="language">
-      <button data-lang="de" lang="de" aria-label="Deutsch">DE</button><button data-lang="en" lang="en" aria-label="English">EN</button>
-    </div>
+    <button id="pause" class="gs-btn icon" data-label="pause"></button>
+    <button class="gs-btn icon sound"></button>
   </nav>
 
-  <main id="menu">
-    <header>
-      <h1>Periapsis</h1>
-      <p data-text="tagline"></p>
-    </header>
-    <div id="slot" aria-hidden="true"></div>
-    <div class="choices">
-      <button id="solo" class="big" data-text="playSolo"></button>
-      <div class="pair">
-        <button id="duel" class="big plain" data-text="playDuel"></button>
-        <button id="open-log" class="big plain"></button>
+  <main id="menu" class="layer">
+    <div class="gs-card split">
+      <h1 class="gs-title"><svg viewBox="0 0 48 34" aria-hidden="true"><g stroke="#2b1b33" stroke-width="2.500" stroke-linecap="round"><path d="M41.500 8C45 14 37 23 25 27S4 30 3 25" fill="none"/><circle cx="23" cy="17" r="10.500" fill="#dd4a2f"/><path d="M41.500 8C36 3 26 5 17 9" fill="none" stroke-dasharray=".1 5"/><path d="M18 16q1.700 2 3.400 0M25 16q1.700 2 3.400 0M21 21.500q2 1.500 4 0" fill="none" stroke-width="2"/><circle cx="42" cy="9" r="4" fill="#fff6e0"/></g></svg>Periapsis</h1>
+      <p class="gs-tag" data-text="tagline"></p>
+      <div class="col">
+        <div id="planets" role="group" data-label="planetChoice"></div>
+        <p id="planet-text" class="gs-note"></p>
       </div>
-      <p id="best"></p>
+      <div class="col">
+        <button id="solo" class="gs-btn main" data-text="play"></button>
+        <div class="gs-row"><button id="duel" class="gs-btn" data-text="two"></button><button id="daily" class="gs-btn" data-text="daily"></button></div>
+        <div class="gs-row"><button id="open-goals" class="gs-btn" data-text="goals"></button><button id="open-help" class="gs-btn" data-text="help"></button></div>
+      </div>
+      <div class="gs-foot">
+        <div id="lang" class="gs-lang" role="group" data-label="language"><button data-lang="de" lang="de" aria-label="Deutsch">DE</button><button data-lang="en" lang="en" aria-label="English">EN</button></div>
+        <button class="gs-btn icon sound"></button>
+        <button id="more" class="gs-btn" data-text="more"></button>
+      </div>
     </div>
   </main>
 
-  <section id="card" role="dialog" aria-labelledby="card-title" hidden>
-    <h2 id="card-title"></h2>
-    <p id="card-why"></p>
-    <p id="card-score"></p>
-    <p id="card-best"></p>
-    <p id="card-near"></p>
-    <ul id="card-goals"></ul>
-    <dl id="card-stats"></dl>
-    <button id="try" hidden></button>
-    <button id="again" class="big"></button>
-    <div class="row">
-      <button id="copy" class="plain"></button>
-      <button id="to-menu" class="plain" data-text="menu"></button>
+  <section id="card" class="layer" role="dialog" aria-modal="true" aria-labelledby="card-title" hidden>
+    <div class="gs-card">
+      <div class="col">
+        <h2 id="card-title"></h2>
+        <p id="card-score" class="gs-result"></p>
+        <p id="card-best"></p>
+        <p id="card-near" class="gs-note"></p>
+      </div>
+      <div class="col">
+        <ul id="card-goals" class="gs-goals"></ul>
+        <button id="try" class="gs-btn" hidden></button>
+        <button id="again" class="gs-btn main"></button>
+        <div class="gs-row"><button id="to-menu" class="gs-btn" data-text="menu"></button><button id="copy" class="gs-btn"></button></div>
+      </div>
     </div>
   </section>
 
-  <section id="log" role="dialog" aria-labelledby="log-title" hidden>
-    <h2 id="log-title" data-text="logbook"></h2>
-    <h3 data-text="goals"></h3>
-    <ul id="log-goals"></ul>
-    <h3 data-text="planets"></h3>
-    <div id="log-planets"></div>
-    <button id="close-log" class="big" data-text="close"></button>
+  <section id="sheet" class="layer" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+    <div class="gs-card wide">
+      <h2 id="sheet-title" class="gs-title"></h2>
+      <p id="sheet-note" class="gs-tag"></p>
+      <ul id="sheet-list"></ul>
+      <button id="close-sheet" class="gs-btn" data-text="close"></button>
+    </div>
   </section>
 </body>
 </html>

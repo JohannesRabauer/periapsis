@@ -73,6 +73,17 @@ export function createAudio() {
     visit() { box(5, { volume: 0.1 }); box(2, { at: 0.12, volume: 0.1 }); },
     ice() { [9, 7, 8, 5].forEach((n, i) => box(n, { at: i * 0.06, volume: 0.14 })); },
     chill() { tone(900, { length: 0.3, volume: 0.12, to: 300 }); },
+    /** Thrown back by a sneeze or by the rim. */
+    rescue(reason) {
+      if (reason === 'star') { tone(500, { length: 0.16, volume: 0.14, to: 900 }); tone(700, { at: 0.18, length: 0.4, volume: 0.3, type: 'square', to: 110 }); }
+      else { tone(120, { length: 0.5, volume: 0.35, type: 'sine', to: 420 }); }
+      box(4, { at: 0.35 }); box(6, { at: 0.43 });
+    },
+    /** A new star: one more note for every moon that came along. */
+    nova(moons) {
+      tone(70, { length: 0.9, volume: 0.4, type: 'sine', to: 35 });
+      for (let i = 0; i < 4 + Math.min(5, moons); i++) box(i + 1, { at: 0.08 + i * 0.065, volume: 0.22 });
+    },
     goal() { [0, 4, 7].forEach((n, i) => box(n, { at: 0.1 + i * 0.1, volume: 0.2 })); },
     lost() { tone(330, { length: 0.45, volume: 0.12, to: 150 }); },
     over(win) {

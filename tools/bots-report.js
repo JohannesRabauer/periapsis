@@ -25,7 +25,7 @@ if (isMainThread) {
     const times = r.map((x) => x.time).sort((a, b) => a - b);
     const at = (q) => times[Math.floor((runs - 1) * q)].toFixed(0);
     console.log([name.padEnd(9), `time ${at(0.2)}/${at(0.5)}/${at(0.8)} max ${at(1)}`, `score ${m('score')} paid ${avg('paid')}`,
-      `bodies ${avg('mean')} best ${m('best')}`, `got ${avg('collected')} eaten ${avg('eaten')} lost ${avg('lost')} touch ${avg('swings')} merge ${avg('merges')} pass ${avg('passes')} ice ${avg('ice')} chain ${avg('chain')}`,
+      `skies ${avg('skies')} max ${Math.max(...r.map((x) => x.skies))} nova ${avg('nova')}`, `bodies ${avg('mean')} best ${m('best')}`, `got ${avg('collected')} eaten ${avg('eaten')} lost ${avg('lost')} touch ${avg('swings')} merge ${avg('merges')} pass ${avg('passes')} ice ${avg('ice')} chain ${avg('chain')}`,
       `edge ${r.filter((x) => x.over === 'edge').length}/${runs}`].join('  '));
   }
 } else {

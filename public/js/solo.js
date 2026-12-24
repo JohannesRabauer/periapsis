@@ -42,6 +42,17 @@ export const RULES = {
   iceCools: 5, // ice in the star undoes this many meals
   icePoints: 100,
   iceChill: 0.35, // touching ice costs this share of your momentum
+  softDrag: 0.55, // the first sky starts with this share of the drag ...
+  softFrom: 15, // ... from here on it climbs ...
+  softTo: 45, // ... to the full drag here
+  gateAt: 44, // seconds in a sky until two gates open
+  gateLife: 17,
+  gateAgain: 9, // missed both? They return after this pause
+  gateRadius: 30,
+  gatePoints: 100, // times the number of the sky you enter
+  skyPull: 0.2, // every further sky pulls this much harder, starts ...
+  skyGrow: 12, // ... with a bigger star ...
+  skyHaste: 0.45, // ... and ages faster
 };
 
 /** Planets change how the game plays, not just how it looks. */
@@ -52,7 +63,23 @@ export const PLANETS = {
   gourmet: { points: 0.5, meals: 2 },
   duo: { moons: 2, fed: 6 },
   contrary: { contrary: true, touch: 15 },
+  pilgrim: { gate: 0.55, haste: 1.5 },
+  daredevil: { lives: 0, points: 1.5, meals: 1.5 },
 };
+
+/**
+ * Skies behind the gates. Each asks for a different way of flying.
+ * visits: what arrives, every: seconds between visits, comets: plain comets at once.
+ */
+export const SKIES = {
+  calm: {},
+  rain: { visits: ['shower'], every: 8, comets: 1 },
+  giants: { kind: 'giant', visits: ['ice', 'giant'], every: 14 },
+  ice: { visits: ['ice'], every: 6.5, icePoints: 3, swell: 2.2 },
+  bounce: { bounce: 0.8, visits: ['twin', 'ice', 'twin'], every: 12 },
+  feast: { meals: 2, swell: 2, visits: ['twin'], every: 10 },
+};
+export const GATE_SKIES = Object.keys(SKIES).slice(1);
 
 /** What visits the sky, and when. Afterwards the round of visitors repeats faster. */
 const VISITS = [[13, 'twin'], [27, 'ice'], [42, 'shower'], [58, 'giant'], [74, 'ice'], [88, 'shower'], [102, 'twin'], [116, 'ice'], [130, 'giant']];
@@ -107,15 +134,28 @@ export function momentum(s) {
   return Math.min(1, Math.abs(spinOf(s.body)) / fullSpin(s.star.strength));
 }
 
-export const bodyDrag = (s) => RULES.drag * (s.traits.drag ?? 1);
+/** The opening forgives: momentum lasts longer until the button has been understood. */
+export function bodyDrag(s) {
+  const f = s.skyNo > 1 ? 1 : Math.min(1, Math.max(0, (s.time - RULES.softFrom) / (RULES.softTo - RULES.softFrom)));
+  return RULES.drag * (s.traits.drag ?? 1) * (RULES.softDrag + (1 - RULES.softDrag) * f);
+}
 
-export function createSolo(seed = 1, planet = 'wanderer') {
+const mealFactor = (s) => (s.traits.meals ?? 1) * (SKIES[s.sky].meals ?? 1);
+
+export function createSolo(seed = 1, planet = 'wanderer', sky = 'calm') {
   const traits = PLANETS[planet];
   const strength = RULES.pull * (traits.pull ?? 1);
   const s = {
     rng: makeRng(seed),
     planet,
     traits,
+    sky,
+    skyNo: 1,
+    skyAge: 0,
+    gates: [], // two at a time, one further in, one further out
+    gateAt: RULES.gateAt * (traits.gate ?? 1),
+    lastSkies: [sky],
+    lives: traits.lives ?? 1, // one second chance per run
     time: 0,
     score: 0,
     awake: false,
@@ -128,7 +168,7 @@ export function createSolo(seed = 1, planet = 'wanderer') {
     placed: 0,
     cometTimer: 1.5,
     visit: 0,
-    visitAt: VISITS[0][0],
+    visitAt: sky === 'calm' ? VISITS[0][0] : SKIES[sky].every,
     shower: 0,
     showerTimer: 0,
     meanRadius: RULES.startRadius,
@@ -140,7 +180,7 @@ export function createSolo(seed = 1, planet = 'wanderer') {
     best: 1, // most bodies in flight at once
     paid: 0,
     collected: 0,
-    stats: { topValue: 0, chain: 0, passes: 0, ice: 0, touches: 0, merges: 0 },
+    stats: { topValue: 0, chain: 0, passes: 0, ice: 0, touches: 0, merges: 0, nova: 0, rescues: 0 },
     events: [],
   };
   // The first comet lies on the way of a player who simply holds.
@@ -168,7 +208,7 @@ export function moonValue(m) {
 
 /** Everything still flying: what a run that ends now leaves behind. */
 export function unpaid(s) {
-  return Math.round(s.moons.reduce((sum, m) => sum + moonValue(m), 0) * (s.traits.meals ?? 1));
+  return Math.round(s.moons.reduce((sum, m) => sum + moonValue(m), 0) * mealFactor(s));
 }
 
 function addComet(s, x, y, vx, vy, kind = 'plain', life = RULES.cometLife) {
@@ -244,11 +284,90 @@ function collect(s, c) {
   s.events.push({ type: 'collect', kind: c.kind, x: c.x, y: c.y, bodies: bodiesInFlight(s) });
 }
 
+/** The two gates lie one behind the other: go in or stay out, that is the choice. */
+function openGates(s) {
+  const { rng, body, star } = s;
+  const pool = GATE_SKIES.filter((k) => !s.lastSkies.includes(k));
+  const first = pool.splice(Math.floor(rng() * pool.length), 1)[0];
+  const second = pool[Math.floor(rng() * pool.length)];
+  const a = Math.atan2(body.y, body.x) + (spinOf(body) >= 0 ? 1 : -1) * rng.range(2.4, 3.4);
+  const inner = Math.min(270, Math.max(200, star.radius + 85));
+  for (const [sky, r, turn] of [[first, inner, 0], [second, Math.min(405, inner + 170), rng.range(-0.25, 0.25)]]) {
+    s.gates.push({ id: s.nextId++, sky, x: Math.cos(a + turn) * r, y: Math.sin(a + turn) * r, age: 0, life: RULES.gateLife });
+  }
+  s.events.push({ type: 'gates' });
+}
+
+/** Through a gate: the old star eats every moon as one chain, then a fresh one takes over. */
+function enterGate(s, g) {
+  const { star, body, stats } = s;
+  const moons = [...s.moons].sort((a, b) => moonValue(a) - moonValue(b));
+  let value = RULES.gatePoints * (s.skyNo + 1);
+  moons.forEach((m, i) => { value += Math.round(moonValue(m) * Math.min(RULES.chainMax, i + 1) * mealFactor(s)); });
+  s.score += value;
+  s.paid += value;
+  star.eaten += moons.length;
+  star.cooled = star.eaten;
+  stats.nova = Math.max(stats.nova, moons.length);
+  s.events.push({ type: 'nova', from: s.sky, sky: g.sky, x: g.x, y: g.y, value, moons: moons.map((m) => ({ x: m.x, y: m.y })) });
+  s.sky = g.sky;
+  s.lastSkies = [...s.lastSkies, g.sky].slice(-2);
+  s.skyNo++;
+  s.skyAge = 0;
+  s.gateAt = RULES.gateAt * (s.traits.gate ?? 1);
+  s.visit = 0;
+  s.visitAt = SKIES[g.sky].every * 0.6;
+  s.moons = []; s.comets = []; s.ice = []; s.gates = [];
+  s.shower = 0; s.chain = 0; s.passMin = Infinity; s.passFrom = 0;
+  s.cometTimer = 0.4;
+  const at = starAt(s);
+  star.radius = at.radius;
+  star.strength = at.strength;
+  // Everyone starts a new sky with full momentum on a calm circle.
+  const r = Math.hypot(body.x, body.y), dir = spinOf(body) >= 0 ? 1 : -1, v = boostSpeed(r, star.strength);
+  body.vx = (-body.y / r) * dir * v;
+  body.vy = (body.x / r) * dir * v;
+}
+
+/** Strength and size of the star right now, from its age, its meals and the number of the sky. */
+function starAt(s) {
+  const meals = Math.max(0, s.star.eaten - s.star.cooled), further = s.skyNo - 1;
+  const age = s.skyAge * (1 + further * RULES.skyHaste) * (s.traits.haste ?? 1), late = (age / RULES.lateRamp) ** 3;
+  return {
+    strength: RULES.pull * (s.traits.pull ?? 1) * (1 + further * RULES.skyPull + meals * RULES.pullPerMoon + age * RULES.pullPerSecond + late),
+    radius: RULES.starRadius + further * RULES.skyGrow + Math.min(RULES.mealsMax, meals * RULES.growPerMoon)
+      + age * RULES.growPerSecond * (SKIES[s.sky].swell ?? 1) + late * RULES.lateGrowth,
+  };
+}
+
+/** Sends a body back from the rim. */
+function bounce(b, keep) {
+  const r = Math.hypot(b.x, b.y), ux = b.x / r, uy = b.y / r, out = b.vx * ux + b.vy * uy;
+  if (out > 0) { b.vx -= ux * out * (1 + keep); b.vy -= uy * out * (1 + keep); }
+  b.x = ux * (RULES.arena - 1); b.y = uy * (RULES.arena - 1);
+}
+
+/** The second chance: star or rim throw you back once, with fresh momentum. */
+function rescue(s, reason) {
+  const { body, star } = s;
+  const r = Math.hypot(body.x, body.y) || 1, ux = body.x / r, uy = body.y / r, dir = spinOf(body) >= 0 ? 1 : -1;
+  const at = reason === 'star' ? star.radius + body.r + 2 : RULES.arena - 2;
+  const across = boostSpeed(at, star.strength), away = reason === 'star' ? 120 : -70;
+  body.x = ux * at; body.y = uy * at;
+  body.vx = ux * away - uy * dir * across;
+  body.vy = uy * away + ux * dir * across;
+  s.lives--;
+  s.stats.rescues++;
+  s.passMin = Infinity; s.passFrom = 0;
+  s.events.push({ type: 'rescue', reason, x: body.x, y: body.y });
+}
+
 function visitors(s, dt) {
-  if (s.time >= s.visitAt) {
-    const kind = VISITS[s.visit]?.[1] ?? LATER[(s.visit - VISITS.length) % LATER.length];
+  const own = SKIES[s.sky];
+  if (s.skyAge >= s.visitAt) {
+    const kind = own.visits ? own.visits[s.visit % own.visits.length] : VISITS[s.visit]?.[1] ?? LATER[(s.visit - VISITS.length) % LATER.length];
     s.visit++;
-    s.visitAt = VISITS[s.visit]?.[0] ?? s.time + 11;
+    s.visitAt = own.visits ? s.skyAge + own.every : VISITS[s.visit]?.[0] ?? s.skyAge + 11;
     s.events.push({ type: 'visit', kind });
     if (kind === 'shower') { s.shower = 6; s.showerTimer = 0; }
     else if (kind === 'ice') {
@@ -272,17 +391,15 @@ function visitors(s, dt) {
 export function stepSolo(s, hold, dt = DT) {
   if (s.over) return;
   s.time += dt;
+  s.skyAge += dt;
   if (hold !== s.awake) {
     s.awake = hold;
     s.events.push({ type: hold ? 'wake' : 'doze' });
   }
   const { star, body, traits, stats } = s;
-  const late = (s.time / RULES.lateRamp) ** 3;
-  const meals = Math.max(0, star.eaten - star.cooled);
-  star.strength = RULES.pull * (traits.pull ?? 1) * (1 + meals * RULES.pullPerMoon + s.time * RULES.pullPerSecond + late);
-  const target = RULES.starRadius + Math.min(RULES.mealsMax, meals * RULES.growPerMoon)
-    + s.time * RULES.growPerSecond + late * RULES.lateGrowth;
-  star.radius += (target - star.radius) * Math.min(1, 3 * dt);
+  const sky = SKIES[s.sky], due = starAt(s);
+  star.strength = due.strength;
+  star.radius += (due.radius - star.radius) * Math.min(1, 3 * dt);
 
   s.score += pointsPerSecond(s) * dt;
 
@@ -306,13 +423,21 @@ export function stepSolo(s, hold, dt = DT) {
   }
   s.comets = s.comets.filter((c) => !c.gone);
   s.cometTimer -= dt;
-  const plain = s.comets.filter((c) => c.kind === 'plain').length;
+  const own = sky.kind ?? 'plain', plain = s.comets.filter((c) => c.kind === own).length;
   if (plain === 0) s.cometTimer = Math.min(s.cometTimer, 0.8);
-  if (s.cometTimer <= 0 && plain < RULES.comets) {
-    placeComet(s);
+  if (s.cometTimer <= 0 && plain < (sky.comets ?? RULES.comets)) {
+    placeComet(s, own);
     s.cometTimer = 4;
   }
   visitors(s, dt);
+
+  // Gates
+  if (!s.gates.length && s.skyAge >= s.gateAt) openGates(s);
+  for (const g of s.gates) {
+    g.age += dt;
+    if (Math.hypot(g.x - body.x, g.y - body.y) < RULES.gateRadius + body.r) { enterGate(s, g); return; }
+  }
+  if (s.gates.length && s.gates[0].age > RULES.gateLife) { s.gates = []; s.gateAt = s.skyAge + RULES.gateAgain; }
 
   // Ice obeys the button too. Steer it into the star, and stay clear of it yourself.
   for (const c of s.ice) {
@@ -326,9 +451,10 @@ export function stepSolo(s, hold, dt = DT) {
     } else if (r < star.radius + c.r * 0.5) {
       c.gone = true;
       star.cooled = Math.min(star.eaten + RULES.iceCools, star.cooled + RULES.iceCools);
-      s.score += RULES.icePoints;
+      const value = RULES.icePoints * (sky.icePoints ?? 1);
+      s.score += value;
       stats.ice++;
-      s.events.push({ type: 'ice', x: c.x, y: c.y, value: RULES.icePoints });
+      s.events.push({ type: 'ice', x: c.x, y: c.y, value });
     } else if (r > RULES.arena) c.gone = true;
   }
   s.ice = s.ice.filter((c) => !c.gone);
@@ -371,13 +497,16 @@ export function stepSolo(s, hold, dt = DT) {
       s.chain = Math.min(RULES.chainMax, s.chain + 1);
       s.chainUntil = s.time + RULES.chainTime;
       const plainValue = moonValue(m);
-      const value = Math.round(plainValue * s.chain * (traits.meals ?? 1));
+      const value = Math.round(plainValue * s.chain * mealFactor(s));
       s.score += value;
       s.paid += value;
       star.eaten++;
       stats.topValue = Math.max(stats.topValue, Math.round(plainValue));
       stats.chain = Math.max(stats.chain, s.chain);
       s.events.push({ type: 'payout', x: m.x, y: m.y, value, chain: s.chain });
+    } else if (r > RULES.arena && sky.bounce) {
+      bounce(m, sky.bounce);
+      s.events.push({ type: 'bounce', x: m.x, y: m.y });
     } else if (r > RULES.arena) {
       m.gone = true;
       s.events.push({ type: 'lost', x: m.x, y: m.y, value: Math.round(moonValue(m)) });
@@ -401,8 +530,12 @@ export function stepSolo(s, hold, dt = DT) {
     s.passFrom = 0;
   }
 
-  if (r < star.radius + body.r * 0.5) s.over = 'star';
-  else if (r > RULES.arena) s.over = 'edge';
+  const end = r < star.radius + body.r * 0.5 ? 'star' : r > RULES.arena ? 'edge' : null;
+  if (end === 'edge' && sky.bounce) {
+    bounce(body, sky.bounce);
+    s.events.push({ type: 'bounce', x: body.x, y: body.y });
+  } else if (end && s.lives > 0) rescue(s, end);
+  else s.over = end;
   if (s.over) s.events.push({ type: 'over', reason: s.over, x: body.x, y: body.y });
 }
 

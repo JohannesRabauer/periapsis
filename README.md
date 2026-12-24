@@ -16,8 +16,10 @@ You are a small planet without an engine. Hold, and the star wakes up and pulls.
 - **Watch your momentum.** It is the red ring around you. Below half of it you sink fast, so parking does not pay.
 - **Visitors** bring twin comets, showers, giants and ice. Steer ice into the star to shrink it, and stay clear of it yourself.
 - **Periapsis:** swing closely past the star for extra points.
-- **Goals** unlock five more planets, each with its own rules and best score. You choose one in the logbook.
-- The run ends when *you* touch the star or cross the rim. Later the star swells until it fills the sky.
+- **Two gates** open after about 45 seconds in a sky, one further in, one further out. Each leads to a different sky with its own rule: comet showers, giant comets, ice, a bouncy rim or a feast. The old star pays for all the moons you bring, as one chain, and a fresh star takes over. Every further sky is harder.
+- **Second chance:** the first time you touch the star or cross the rim, you are thrown back. The second time ends the run.
+- **Goals** unlock seven more planets, each with its own rules and best score. You choose one in the menu.
+- **Daily run:** the same planet, sky and seed for everyone that day.
 
 ### Two players
 
@@ -50,6 +52,7 @@ npm run bots     # how simulated players of different skill fare
 | `public/js/solo.js`, `duel.js` | Rules, without DOM, seeded, fixed step of 1/120 s |
 | `public/js/goals.js` | Goals, planets to unlock, stars |
 | `public/js/i18n.js` | All texts in both languages |
+| `public/series.css`, `public/js/series.js` | Look and words shared by all ten games, see `STYLE.md`. Do not edit here |
 | `tools/bots.js` | Simulated players for tests and tuning |
 | `tests/` | Tests |
 
@@ -70,12 +73,15 @@ Du bist ein kleiner Planet ohne Antrieb. Hältst du den Knopf, wacht der Stern a
 - **Fang Kometen.** Jeder gibt dir Schwung und wird zu deinem Mond.
 - **Alle Monde hören auf denselben Knopf.** Was dir hilft, schadet oft einem Mond.
 - **Mehr Körper, viel mehr Punkte.** Pro Sekunde gibt es die Zahl der fliegenden Körper im Quadrat.
-- **Die Zahl am Mond** bekommst du, wenn der Stern ihn verspeist. Ist sie gelb, dann halte jetzt, und er fällt hinein. Mehrere Monde kurz nacheinander zählen mehrfach. Dafür wächst der Stern und zieht stärker. Fliegt ein Mond aus dem Himmel, gibt es nichts.
+- **Die Zahl am Mond** bekommst du, wenn der Stern ihn frisst. Ist sie gelb, dann halte jetzt, und er fällt hinein. Mehrere Monde kurz nacheinander zählen mehrfach. Dafür wächst der Stern und zieht stärker. Fliegt ein Mond aus dem Himmel, gibt es nichts.
 - **Berühren sich zwei Monde**, verschmelzen sie und ihre Zahlen werden addiert. Berührst du selbst einen Mond, bekommt er neuen Schwung.
 - **Achte auf deinen Schwung.** Ihn zeigt der rote Ring. Unter der Hälfte sinkst du schnell, Parken lohnt sich also nicht.
 - **Besucher** bringen Zwillingskometen, Schauer, Riesen und Eis. Lenk Eis in den Stern, dann schrumpft er. Bleib selbst weg davon.
 - **Periapsis:** Flieg ganz knapp am Stern vorbei, das gibt Extrapunkte.
-- **Ziele** schalten fünf weitere Planeten frei, jeder mit eigenen Regeln und eigenem Rekord. Im Logbuch wählst du einen aus.
+- **Zwei Tore** öffnen sich nach etwa 45 Sekunden in einem Himmel, eins weiter innen, eins weiter außen. Jedes führt in einen anderen Himmel mit eigener Regel: Kometenschauer, Riesenkometen, Eis, ein federnder Rand oder ein Festmahl. Für alle Monde, die du mitbringst, gibt es auf einen Schlag Punkte, und ein frischer Stern übernimmt. Jeder weitere Himmel ist schwerer.
+- **Zweite Chance:** Beim ersten Absturz wirst du zurückgeworfen, erst der zweite beendet den Flug.
+- **Ziele** schalten sieben weitere Planeten frei, jeder mit eigenen Regeln und eigenem Rekord. Du wählst sie im Menü.
+- **Tagesrunde:** An einem Tag fliegen alle mit demselben Planeten im selben Himmel.
 
 **Zu zweit:** Jeder hat einen Stern, und beide ziehen an allen Kometen. Komet +1, Krone +3, Dorn −1. Sterne werden müde und müssen dösen. Wer zuerst 10 Punkte hat, gewinnt.
 
