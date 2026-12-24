@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { TEXTS, pickLanguage, translate } from '../public/js/i18n.js';
+
+const read = (p) => readFileSync(new URL(`../public/${p}`, import.meta.url), 'utf8');
+
+test('both languages have the same keys and placeholders, none empty', () => {
+  assert.deepEqual(Object.keys(TEXTS.de).sort(), Object.keys(TEXTS.en).sort());
+  const holes = (s) => (s.match(/\{\w+\}/g) ?? []).sort();
+  for (const key of Object.keys(TEXTS.en)) {
+    assert.ok(TEXTS.en[key].trim() && TEXTS.de[key].trim(), key);
+    assert.deepEqual(holes(TEXTS.de[key]), holes(TEXTS.en[key]), key);
+  }
+});
+
+test('every text used in the page exists, and every text is used', () => {
+  const html = read('index.html'), js = read('js/main.js');
+  for (const [, key] of html.matchAll(/data-(?:text|label)="(\w+)"/g)) assert.ok(key in TEXTS.en, key);
+  for (const key of Object.keys(TEXTS.en)) assert.match(html + js, new RegExp(`['"]${key}['"]`), `${key} is never used`);
+});
+
+test('German uses real umlauts and informal address', () => {
+  const all = Object.values(TEXTS.de).join(' ');
+  assert.doesNotMatch(all, /\b(fuer|koennen|zurueck|Koerper|muede|Menue|laesst|haelfte)\b/i);
+  assert.doesNotMatch(all, /\b(Ihnen|Ihre?n?|Sie (haben|sind|können))\b/);
+});
+
+test('language follows the browser until the player chooses', () => {
+  assert.equal(pickLanguage(null, 'de-AT'), 'de');
+  assert.equal(pickLanguage(null, 'fr-FR'), 'en');
+  assert.equal(pickLanguage(null, undefined), 'en');
+  assert.equal(pickLanguage('en', 'de-DE'), 'en');
+  assert.equal(pickLanguage('toString', 'de-DE'), 'de');
+  assert.equal(translate('de', 'best', { n: 5 }), 'Rekord: 5');
+});
+
+test('the page asks no other server for anything', () => {
+  for (const file of ['index.html', 'style.css', 'js/main.js', 'js/render.js', 'js/audio.js']) {
+    assert.doesNotMatch(read(file).replaceAll('http://www.w3.org/2000/svg', ''), /https?:\/\//, file);
+  }
+  assert.doesNotMatch(read('index.html'), /(src|href)="\//, 'paths must be relative');
+});

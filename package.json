@@ -1,0 +1,13 @@
+{
+  "name": "periapsis",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A one-button gravity game for one or two players",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
+    "start": "node tools/serve.js",
+    "bots": "node tools/bots-report.js"
+  }
+}
