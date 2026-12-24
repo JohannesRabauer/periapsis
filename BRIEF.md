@@ -43,13 +43,23 @@ The first minute may feel uncontrollable, and later a safe, dull orbit must not 
 
 **Tests.** `node --test` for the rules and the translations. Also write simple bots of different skill, and use them to tune: a beginner's run lasts about 30 to 90 seconds, a stronger bot clearly outscores a weaker one, and no bot survives forever with a dull safe strategy. Keep each simulation under about a minute.
 
+## Publishing
+
+The user asked for each game to be published on GitHub Pages by GitHub Actions. Pages is already enabled for this repository, and `.github/workflows/pages.yml` is in place: on a push to `main` it runs `npm test`, and only if that passes it publishes the folder `public/`.
+- Everything the browser needs lives in `public/`, with `public/index.html` as the start page. Nothing else gets published, and the site is open to anyone with the link, so keep notes, bots and tests outside it.
+- Tests live in `tests/`, and `package.json` has a `test` script running `node --test`.
+- The game is served from the subfolder `/periapsis/`, so all paths are relative.
+- The first push that contains `public/` starts the pipeline, so push only once the game is playable.
+- Address: https://johannesrabauer.github.io/periapsis/
+
 ## Done means
 
 - Playable start to finish in one-player and two-player mode, in both languages, checked in a real browser at the sizes above with no console errors
 - Tests pass
 - `README.md` in English with a German section: what it is, how to play, controls, how to run and test it
+- The pipeline has run green and the published page loads and plays
 - Committed in sensible steps and pushed to `main` of this repository
 
-Not included unless the user asks: making the repository public, GitHub Pages or other hosting, a licence, accounts, online play, ads.
+Not included unless the user asks: making the repository public (it stays private), a licence, accounts, online play, ads.
 
 Local test server: use port 4174, since sister games are built at the same time on this computer.
