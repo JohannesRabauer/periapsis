@@ -52,8 +52,9 @@ h1 { font-size: clamp(2.6rem, 13.5vw, 5.4rem); line-height: 1; letter-spacing: -
 #hud { position: fixed; pointer-events: none; top: calc(var(--t) + 8px); left: calc(var(--l) + 16px); }
 #score { font-size: clamp(2.6rem, 8vmin, 4.6rem); line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
 #rate { font-weight: 700; }
-#hint { position: fixed; pointer-events: none; left: 50%; transform: translateX(-50%); bottom: calc(var(--b) + 14px);
-  width: min(92vw, 460px); text-align: center; font-weight: 700; font-size: 1.08rem; text-wrap: balance; }
+/* Place and size come from layout.js, together with the arena. */
+#info { position: fixed; pointer-events: none; padding-bottom: var(--b); display: flex; flex-direction: column; gap: 8px; }
+#hint { margin-top: auto; text-align: center; font-weight: 700; font-size: 1.08rem; text-wrap: balance; }
 
 #card, #log { position: fixed; z-index: 6; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(90vw, 390px);
   max-height: calc(100% - var(--t) - var(--b) - 16px); overflow: auto; touch-action: pan-y;
@@ -70,7 +71,6 @@ dd { font-weight: 700; margin: 0; text-align: right; }
 #card p:empty, #card dl:empty, #card ul:empty { display: none; }
 
 ul { list-style: none; padding: 0; }
-#goals { position: fixed; pointer-events: none; left: 50%; transform: translateX(-50%); bottom: calc(var(--b) + 68px); width: min(92vw, 420px); }
 #goals, #card-goals, #log-goals { font-size: .92rem; line-height: 1.25; display: grid; gap: 3px; }
 .goal { display: grid; grid-template-columns: 1.1em 1fr auto; gap: 7px; align-items: center; text-align: left; }
 .goal::before { content: ""; width: 1em; height: 1em; border: 2px solid var(--ink); border-radius: 3px; }
@@ -93,7 +93,7 @@ ul { list-style: none; padding: 0; }
 .planet[aria-pressed="true"] canvas { background: var(--sky); border-radius: 50%; }
 .planet:disabled { background: transparent; border-style: dashed; cursor: default; box-shadow: none; }
 .planet:disabled canvas { opacity: .35; }
-@media (max-height: 700px) and (orientation: portrait) { #card { padding: 14px 20px; gap: 5px; } #card-score { font-size: 3rem; } #goals { font-size: .82rem; bottom: calc(var(--b) + 56px); } #hint { bottom: calc(var(--b) + 6px); font-size: 1rem; } }
+@media (max-height: 700px) and (orientation: portrait) { #card { padding: 14px 20px; gap: 5px; } #card-score { font-size: 3rem; } #goals { font-size: .82rem; } #hint { font-size: 1rem; } }
 
 @media (orientation: landscape) {
   #menu { display: grid; grid-template-columns: minmax(230px, 34%) 1fr; grid-template-rows: 1fr 1fr; padding-top: calc(var(--t) + 12px); column-gap: 20px;
@@ -103,8 +103,7 @@ ul { list-style: none; padding: 0; }
   .choices { margin: 0; align-self: start; padding-top: 14px; }
   h1 { font-size: clamp(2.4rem, 6vw, 5.4rem); }
   #best { text-align: left; }
-  body[data-mode="solo"] #goals { left: calc(var(--l) + 16px); transform: none; bottom: auto; top: calc(var(--t) + 24vh); width: calc((100vw - 100vh) / 2 - 24px); min-width: 150px; }
-  body[data-mode="solo"] #hint { left: calc(var(--l) + 16px); transform: none; text-align: left; width: calc((100vw - 100vh) / 2 - 24px); min-width: 150px; }
+  #hint { text-align: left; }
 }
 @media (orientation: landscape) and (max-height: 480px) {
   .choices { gap: 6px; padding-top: 8px; }

@@ -2,6 +2,7 @@
 import { DT, RULES, createSolo, stepSolo, pointsPerSecond, unpaid, momentum } from './solo.js';
 import { GOALS, PLANET_ORDER, activeGoals, isUnlocked, parseGoals, progress, starsFor, unlockAt } from './goals.js';
 import { DUEL, createDuel, stepDuel } from './duel.js';
+import { soloLayout } from './layout.js';
 import { createRenderer } from './render.js';
 import { createAudio } from './audio.js';
 import { pickLanguage, translate } from './i18n.js';
@@ -115,6 +116,7 @@ function startSolo() {
   freshGoals = [];
   begin('solo');
   teach.begin();
+  arrange();
 }
 function startDuel() { game = createDuel((Math.random() * 2 ** 32) >>> 0); begin('duel'); }
 
@@ -273,6 +275,7 @@ function refresh() {
   $('pause').hidden = mode === 'menu' || phase === 'over' || phase === 'paused';
   $('best').textContent = `${t(planet)}${bests[planet] ? ` · ${t('best', { n: number(bests[planet]) })}` : ''}`;
   $('open-log').textContent = `${t('logbook')} ${done.size}/${GOALS.length}`;
+  $('info').hidden = mode !== 'solo' || phase === 'over' || phase === 'paused';
   $('goals').hidden = !(mode === 'solo' && phase === 'ready' && !resumed) || !runGoals.length;
   $('goals').replaceChildren(...runGoals.map((i) => goalItem(i)));
   $('log').hidden = !logOpen;
@@ -407,6 +410,25 @@ function runDemo(dt) {
   demo.events.length = 0;
 }
 
+/** Places the arena and the texts beside it, from the real size of those texts. */
+function arrange() {
+  if (mode !== 'solo') return;
+  $('rate').textContent = t('perSecond', { n: 100 }); // the widest it gets; the next frame shows the real one
+  const info = $('info'), goals = $('goals'), hint = $('hint'), hud = $('hud').getBoundingClientRect();
+  const was = [info.hidden, goals.hidden, hint.hidden, hint.textContent];
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const base = { w: size.w, h: size.h, hudBottom: hud.bottom, edge: hud.left, column: Math.max(12.5 * rem, hud.width) };
+  const place = ({ left, top, width, height }) => Object.assign(info.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: height ? `${height}px` : 'auto' });
+  info.hidden = goals.hidden = hint.hidden = false;
+  hint.textContent = t('hintStart');
+  place({ ...soloLayout({ ...base, textHeight: 0 }).box, height: 0 });
+  const layout = soloLayout({ ...base, textHeight: Math.max(info.offsetHeight, 4.4 * rem) });
+  place(layout.box);
+  arena = layout.view;
+  [info.hidden, goals.hidden, hint.hidden, hint.textContent] = was;
+}
+let arena = { x: 0, y: 0, r: 60 };
+
 function duelLines() {
   if (phase === 'over') return [0, 1].map((i) => [t(game.winner === i ? 'duelWon' : 'duelLost')]);
   if (phase === 'ready') return [0, 1].map((i) => ready[i] ? [t('duelWait')]
@@ -440,8 +462,7 @@ function frame(now) {
 
   const frozen = phase !== 'play';
   if (mode === 'solo') {
-    const pad = size.w > size.h ? 0 : 14; // leave a little more room for the score on top
-    draw.solo(game, fit({ left: 0, top: pad, width: size.w, height: size.h }), phase === 'paused' ? 0 : dt, {
+    draw.solo(game, arena, phase === 'paused' ? 0 : dt, {
       rest, frozen, you: phase === 'ready' ? t('you') : '',
     });
     const points = number(game.score);
@@ -461,11 +482,11 @@ function frame(now) {
 }
 
 const size = { w: 0, h: 0, d: 0 };
-function measure() { draw.resize(); size.w = canvas.clientWidth; size.h = canvas.clientHeight; size.d = devicePixelRatio; }
+function measure() { draw.resize(); size.w = canvas.clientWidth; size.h = canvas.clientHeight; size.d = devicePixelRatio; arrange(); }
 
 measure();
 refresh();
 requestAnimationFrame(frame);
 
 // Read-only view for browser tests.
-Object.defineProperty(window, 'periapsis', { value: { get state() { return { mode, phase, game }; } } });
+Object.defineProperty(window, 'periapsis', { value: { get state() { return { mode, phase, game, arena }; } } });
