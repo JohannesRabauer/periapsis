@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#a9c8ce">
+  <meta name="description" content="A gravity game with one button, for one or two players.">
+  <title>Periapsis</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body data-mode="menu">
+  <canvas id="sky" tabindex="-1" role="img" data-label="canvas"></canvas>
+
+  <div id="hud" hidden>
+    <p class="score"><span class="sr" data-text="score"></span> <b id="score">0</b></p>
+    <p id="rate"></p>
+  </div>
+  <p id="hint" role="status" hidden></p>
+
+  <nav id="tools">
+    <button id="pause" class="round" data-label="pause" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+    </button>
+    <button id="sound" class="round">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h4L13 5v14l-5-4.5H4z"/><path class="on" d="M16 9q2 3 0 6M18.5 6.5q4 5.5 0 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
+    </button>
+    <div id="lang" role="group" data-label="language">
+      <button data-lang="de" lang="de" aria-label="Deutsch">DE</button><button data-lang="en" lang="en" aria-label="English">EN</button>
+    </div>
+  </nav>
+
+  <main id="menu">
+    <header>
+      <h1>Periapsis</h1>
+      <p data-text="tagline"></p>
+    </header>
+    <div id="slot" aria-hidden="true"></div>
+    <div class="choices">
+      <button id="solo" class="big" data-text="playSolo"></button>
+      <button id="duel" class="big plain" data-text="playDuel"></button>
+      <p id="best"></p>
+    </div>
+  </main>
+
+  <section id="card" role="dialog" aria-labelledby="card-title" hidden>
+    <h2 id="card-title"></h2>
+    <p id="card-why"></p>
+    <p id="card-score"></p>
+    <p id="card-best"></p>
+    <dl id="card-stats"></dl>
+    <button id="again" class="big"></button>
+    <div class="row">
+      <button id="copy" class="plain"></button>
+      <button id="to-menu" class="plain" data-text="menu"></button>
+    </div>
+  </section>
+</body>
+</html>

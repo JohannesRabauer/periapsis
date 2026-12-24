@@ -1,0 +1,77 @@
+# Periapsis
+
+One button moves a whole sky. A gravity game for one or two players, in German and English, for phone and desktop.
+
+**Play:** https://johannesrabauer.github.io/periapsis/
+
+You are a small planet without an engine. Hold, and the star wakes up and pulls. Let go, and it dozes off while you glide straight on. That one button is throttle, brake and steering.
+
+## How to play
+
+- **Catch comets.** Each one gives you momentum and becomes a moon.
+- **Every moon obeys the same button.** Moons start out moving outwards when you move inwards, so one press rarely suits everybody.
+- **More bodies, far more points.** Points per second are the number of bodies in flight, squared.
+- **The number on a moon** is what the star pays when it eats that moon. The star then grows and pulls harder. A moon that leaves the sky pays nothing.
+- **Moons that touch** merge and add up their numbers. Touch a moon yourself and it gets fresh momentum.
+- **Parking does not pay.** The red ring around you is your momentum. It runs down, and comets appear away from your usual orbit.
+- The run ends when *you* touch the star or cross the rim. Later the star swells until it fills the sky.
+
+### Two players
+
+Each player owns a star. Both pulls act on every comet, so time yours against your rival's. A comet is worth 1 point, a crowned comet 3, and a thorn costs 1 and stuns your star. Stars get tired from pulling and need to doze. First to 10 wins; after 100 seconds the next lead does.
+
+## Controls
+
+| | One player | Two players |
+|---|---|---|
+| Touch | Hold anywhere | Hold your half of the screen |
+| Keyboard | Space (or Enter, arrow up) | A for red, L for blue |
+| Mouse | Hold the button | |
+| Pause | P or Esc | P or Esc |
+
+On an upright phone the players sit opposite each other, and the upper half is turned round for the second player.
+
+## Run and test
+
+There is no build step and there are no dependencies. You need Node 22 or newer for the local server and the tests.
+
+```
+npm start        # http://localhost:4174
+npm test         # rules, translations and balance
+npm run bots     # how simulated players of different skill fare
+```
+
+| Path | What |
+|---|---|
+| `public/` | The published game |
+| `public/js/solo.js`, `duel.js` | Rules, without DOM, seeded, fixed step of 1/120 s |
+| `public/js/i18n.js` | All texts in both languages |
+| `tools/bots.js` | Simulated players for tests and tuning |
+| `tests/` | Tests |
+
+A push to `main` runs the tests and, if they pass, publishes `public/` to GitHub Pages.
+
+---
+
+# Periapsis (Deutsch)
+
+Ein Knopf bewegt den ganzen Himmel. Ein Schwerkraftspiel für eine Person oder zwei, auf Deutsch und Englisch, für Handy und Desktop.
+
+**Spielen:** https://johannesrabauer.github.io/periapsis/
+
+Du bist ein kleiner Planet ohne Antrieb. Hältst du den Knopf, wacht der Stern auf und zieht dich an. Lässt du los, döst er ein und du gleitest geradeaus weiter.
+
+## So geht's
+
+- **Fang Kometen.** Jeder gibt dir Schwung und wird zu deinem Mond.
+- **Alle Monde hören auf denselben Knopf.** Was dir hilft, schadet oft einem Mond.
+- **Mehr Körper, viel mehr Punkte.** Pro Sekunde gibt es die Zahl der fliegenden Körper im Quadrat.
+- **Die Zahl am Mond** bekommst du, wenn der Stern ihn verspeist. Dafür wächst der Stern und zieht stärker. Fliegt ein Mond aus dem Himmel, gibt es nichts.
+- **Berühren sich zwei Monde**, verschmelzen sie und ihre Zahlen werden addiert. Berührst du selbst einen Mond, bekommt er neuen Schwung.
+- **Parken lohnt sich nicht.** Der rote Ring zeigt deinen Schwung. Er nimmt ab, und Kometen tauchen abseits deiner Bahn auf.
+
+**Zu zweit:** Jeder hat einen Stern, und beide ziehen an allen Kometen. Komet +1, Krone +3, Dorn −1. Sterne werden müde und müssen dösen. Wer zuerst 10 Punkte hat, gewinnt.
+
+**Steuerung:** Allein irgendwo auf den Bildschirm tippen und halten, Maustaste oder Leertaste. Zu zweit hält jeder seine Bildschirmhälfte oder die Taste A (Rot) und L (Blau). Pause mit P oder Esc.
+
+**Starten und testen:** `npm start` öffnet das Spiel unter http://localhost:4174, `npm test` prüft Regeln, Texte und Spielbalance.
