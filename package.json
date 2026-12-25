@@ -1,6 +1,7 @@
 {
   "name": "periapsis",
   "version": "1.0.0",
+  "license": "MIT",
   "private": true,
   "description": "A one-button gravity game for one or two players",
   "type": "module",

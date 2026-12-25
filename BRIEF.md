@@ -60,6 +60,6 @@ The user asked for each game to be published on GitHub Pages by GitHub Actions. 
 - The pipeline has run green and the published page loads and plays
 - Committed in sensible steps and pushed to `main` of this repository
 
-Not included unless the user asks: a licence, accounts, online play, ads.
+Not included unless the user asks: accounts, online play, ads.
 
 Local test server: use port 4174, since sister games are built at the same time on this computer.
