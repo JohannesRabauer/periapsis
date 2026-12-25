@@ -6,6 +6,14 @@ One button moves a whole sky. A gravity game for one or two players, in German a
 
 You are a small planet without an engine. Hold, and the star wakes up and pulls. Let go, and it dozes off while you glide straight on. That one button is throttle, brake and steering.
 
+![Periapsis: the star pulls comets and moons across a paper sky](docs/screenshots/play.webp)
+
+<p align="center">
+  <img src="docs/screenshots/menu.webp" height="200" alt="Start screen">
+  <img src="docs/screenshots/two-players.webp" height="200" alt="Two players on one device">
+  <img src="docs/screenshots/phone.webp" height="200" alt="On a phone, in German">
+</p>
+
 ## How to play
 
 - **Catch comets.** Each one gives you momentum and becomes a moon.
