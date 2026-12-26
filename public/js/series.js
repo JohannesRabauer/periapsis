@@ -58,6 +58,27 @@ export const GAMES = [
     art: tile('#5f9c86', '<path d="M14 32l-1-20q11-4 22 0l-1 20z" fill="#3f63c8"/><path d="M13.700 26q10 3 20.600 0V31q-10 3-20.300 0z" fill="#f5c13d"/><ellipse cx="24" cy="34" rx="18" ry="5" fill="#3f63c8"/><circle cx="20" cy="19" r="3" fill="#fff6e0"/><circle cx="28" cy="19" r="3" fill="#fff6e0"/>') },
 ];
 
+/** Age rating (required by § 5c JMStV) with its main reasons, set by the provider. Changes in a game may need a new rating. */
+const RATINGS = {
+  twang: [6, 'Zeitdruck', 'time pressure'], lag: [6, 'Zeitdruck', 'time pressure'], periapsis: [6, 'Zeitdruck', 'time pressure'],
+  'figure-eight': [6, 'Zeitdruck', 'time pressure'], 'fighter-kite': [6, 'Zeitdruck', 'time pressure'], 'same-sheep': [6, 'Zeitdruck', 'time pressure'],
+  matador: [6, 'Zeitdruck, Slapstick-Gewalt', 'time pressure, slapstick violence'], swapfall: [6, 'Slapstick-Gewalt', 'slapstick violence'],
+  'time-loan': [6, 'Zeitdruck, Comic-Gewalt', 'time pressure, cartoon violence'], 'powder-trail': [6, 'Zeitdruck, Comic-Explosionen', 'time pressure, cartoon explosions'],
+  dibs: [12, 'Gewalt, Blut (abschaltbar)', 'violence, blood (can be turned off)'],
+};
+const LEGAL = 'https://rabauer.dev/';
+/** `<gs-legal game="lag">` on the start screen: rating, Impressum and privacy. The style sheet shows the page's language. */
+if (globalThis.customElements && !customElements.get('gs-legal')) customElements.define('gs-legal', class extends HTMLElement {
+  connectedCallback() {
+    const [age, de, en] = RATINGS[this.getAttribute('game')];
+    const line = (lang, rating, by, privacy) => `<span lang="${lang}"><b>${rating}</b> ${by} <a href="${LEGAL}impressum/" target="_blank" rel="noopener">Impressum</a> <a href="${LEGAL}datenschutz/" target="_blank" rel="noopener">${privacy}</a></span>`;
+    this.innerHTML = line('de', `Ab ${age} Jahren`, `${de} (Einstufung durch Anbieter)`, 'Datenschutz') + line('en', `Ages ${age}+`, `${en} (rated by the provider)`, 'Privacy');
+    // The links are not part of the game: keep taps and Enter away from its controls.
+    for (const type of ['pointerdown', 'touchstart', 'mousedown', 'click']) this.addEventListener(type, e => e.stopPropagation(), { passive: true });
+    this.addEventListener('keydown', e => { if (e.key === 'Enter') e.stopPropagation(); });
+  }
+});
+
 /** Opens the shared "More games" card. `lang` is 'de' or 'en', `current` the id of this game. */
 export function openMoreGames(current, lang) {
   const words = WORDS[lang], back = document.activeElement, box = document.createElement('div');

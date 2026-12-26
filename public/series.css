@@ -70,5 +70,11 @@
 .gs a.gs-game b { display: block; font: 900 17px/1.1 var(--gs-display); }
 .gs a.gs-game span { font-size: 14px; line-height: 1.2; }
 
+/* Age rating and legal links on the start screen */
+gs-legal { display: block; font: 500 14px/1.45 var(--gs-text); color: var(--gs-ink); text-align: center; text-wrap: balance; }
+gs-legal b { padding: 1px 7px; font-size: 15px; white-space: nowrap; color: var(--gs-paper); background: var(--gs-ink); border-radius: 6px; }
+gs-legal a { color: inherit; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+:root[lang=de] gs-legal [lang=en], :root:not([lang=de]) gs-legal [lang=de] { display: none; }
+
 @media (max-height: 460px) { .gs-card { padding: 12px; gap: 8px; } .gs-title { font-size: 30px; } .gs button.gs-btn { min-height: 44px; } .gs button.gs-btn.main { min-height: 46px; font-size: 20px; } .gs-result { font-size: 40px; } }
 @media (prefers-reduced-motion: reduce) { .gs .gs-btn { transition: none; } .gs .gs-btn:active { transform: none; } }

@@ -44,7 +44,7 @@ test('language: the shared choice wins, then the old one of this game, then the 
 
 test('the page asks no other server for anything', () => {
   for (const file of ['index.html', 'style.css', 'js/main.js', 'js/render.js', 'js/audio.js']) {
-    assert.doesNotMatch(read(file).replaceAll('http://www.w3.org/2000/svg', ''), /https?:\/\//, file);
+    assert.doesNotMatch(read(file).replaceAll('http://www.w3.org/2000/svg', ''), /https?:\/\/(?!rabauer\.dev\/)/, file);
   }
   assert.doesNotMatch(read('index.html'), /(src|href)="\//, 'paths must be relative');
 });
